@@ -85,19 +85,7 @@ When a requester or Data Steward clicks **Check** on a Business Partner Change R
 
 ## ☁️ Section 2: `SAP BTP` Cloud Foundry Setup
 
-The [`btp/`](btp/) directory contains the native **SAP BTP Cloud Foundry** Python FastAPI microservice that replaces `n8n` + `ngrok` with zero changes to the ABAP BAdI class.
-
-1. **Deploy to SAP BTP Cloud Foundry:**
-   ```bash
-   cd btp
-   cf login -a https://api.cf.<region>.hana.ondemand.com
-   cf set-env mdg-bp-ai-guardian AZURE_OPENAI_ENDPOINT "https://<your-resource>.openai.azure.com/"
-   cf set-env mdg-bp-ai-guardian AZURE_OPENAI_KEY "<your-api-key>"
-   cf push
-   ```
-2. **Configure SAP S/4HANA `SM59` Destination:**
-   * Create HTTP Destination **`BTP_MDG_BP_AI`** (Type `G`) pointing to `https://mdg-bp-ai-guardian.cfapps.<region>.hana.ondemand.com/api/v1/validate-bp`.
-   * `ZCL_MDG_BP_BTP_AI_GUARDIAN` automatically prioritizes `SM59` destination `BTP_MDG_BP_AI`.
+"At the time of this project building SAP BTP trail account currently facing outage. I will try to add SAP BTP later"
 
 ---
 

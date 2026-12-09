@@ -136,10 +136,10 @@ Deploy the orchestration service on **SAP Business Technology Platform (SAP BTP)
 
 Validate all 4 governance capabilities in SAP MDG:
 
-* **Scenario 1:** Acronym expansion, address auto-fill, and duplicate detection (`ESB` → `Electricity Supply Board`)
-* **Scenario 2:** Messy street/house number splitting and live EU VAT verification (`Ryanair`)
-* **Scenario 3:** Tax country vs. address country mismatch warning
-* **Scenario 4:** Invalid VAT number and wrong postal code mismatch detection (`Kerry Group`)
+* Expand abbreviated company name (`ESB` → `Electricity Supply Board`) and derive Search Terms (`ESB` / `DUBLIN`)
+* Auto-fill registered Street, House Number, Postal Code, and City from the official G20 GLEIF registry
+* Validate European VAT number (`IE8Y52604J`) live via the EU Commission VIES API
+* Detect acronym-based duplicate against existing Business Partner `0001000825` in `BUT000`
 
 ---
 

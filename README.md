@@ -1,110 +1,203 @@
-# SAP S/4HANA MDG Business Partner AI Validation & Enrichment (`n8n` & `SAP BTP`)
+# AI-Powered Business Partner Validation & Enrichment in SAP MDG
 
-An enterprise-grade **AI & Authoritative Regulatory Registry Validation, Enrichment, and Semantic/Acronym Duplicate Detection** solution for **SAP S/4HANA Master Data Governance — Business Partner (`BP` / Customer / Supplier)**.
+![SAP MDG](https://img.shields.io/badge/SAP-MDG-0FAAFF?style=flat-square&logo=sap)
+![ABAP](https://img.shields.io/badge/ABAP-00599C?style=flat-square)
+![Azure OpenAI](https://img.shields.io/badge/Azure_OpenAI-0078D4?style=flat-square&logo=microsoftazure)
+![n8n](https://img.shields.io/badge/Workflow-n8n_%7C_SAP_BTP-EA4B71?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 
-When a requester or Data Steward clicks **Check** on a Business Partner Change Request (`ZBP1P1`, `ZSUF1P1`, `ZCUF1P1`), the cross-entity derivation BAdI **`USMD_RULE_SERVICE_CROSS_ET`** (`IF_EX_USMD_RULE_SERVICE2~DERIVE`) communicates with a cloud orchestration service (**n8n** or **SAP BTP**) to execute **4 automated governance checks** in under 2 seconds and write enriched fields directly onto the MDG UI.
-
-> **Companion Repositories (If you are new to SAP, in these guides I explained how to create classes and other ABAP objects):**
-> * [sap-mdg-custom-site-reuse-mode](https://github.com/E2cyber/sap-mdg-custom-site-reuse-mode)
-> * [sap-fiori-mdg-custom-site-app](https://github.com/E2cyber/sap-fiori-mdg-custom-site-app)
-
----
-
-## 🎯 Core Capabilities (The 4 Governance Pillars)
-
-1. **📍 Official Postal & Address Verification (G20 GLEIF Registry API)**
-   * Queries the authoritative **[Global Legal Entity Identifier Foundation (GLEIF) API](https://api.gleif.org/api/v1/lei-records)** (`api.gleif.org`) dynamically in real time.
-   * Verifies or auto-derives the official registered **Street (`STREET`)**, **House Number (`HOUSE_NR1`)**, **Street Supplement (`STRSUPPL1`)**, **Postal Code (`POST_COD1`)**, **City (`CITY1`)**, **Country (`REF_POSTA`)**, and **SAP Region (`RFE_POST`)** directly into MDG entity `AD_POSTAL`.
-   * Flags an MDG Warning (`005`) if the user-entered Postal Code conflicts with the official registry.
-
-2. **🧾 Live EU VAT Verification & Cross-Validation (Official EU Commission VIES API)**
-   * Queries the official **[European Commission VIES REST API](https://ec.europa.eu/taxation_customs/vies/rest-api/)** (`ec.europa.eu`) in real time.
-   * Validates whether the EU VAT number (`BP_TAXNUM`) is legally active (`VALID` vs `INVALID`).
-   * Cross-validates that the **Tax Country prefix** matches the **BP Address Country** (`COUNTRY_MISMATCH` alert).
-   * Supports automatic derivation of verified `BP_TX_TYP` (`<Country>0`, e.g., `IE0`, `DE0`, `NL0`) and `TAXNUM` into entity `BP_TAXNUM`.
-
-3. **🤖 Azure OpenAI Data Standardization & SAP Field Splitting**
-   * Standardizes messy input into official English legal organization names in `BP_CENTRL-NAME_ORG1` and synchronizes `AD_NAME_O-NAME1`.
-   * Auto-generates **Search Term 1 (`BU_SORT1`)** (primary brand/acronym in uppercase) and **Search Term 2 (`BU_SORT2`)** (standardized city in uppercase).
-   * Intelligently splits combined free-text street strings (e.g., `"1 Airside Business Park, Swords"`) into dedicated SAP fields (`STREET`, `HOUSE_NR1`, `STRSUPPL1`).
-
-4. **🔍 Dynamic Acronym & Semantic Duplicate Check Against Live `BUT000`**
-   * Standard SAP HANA character-based fuzzy search misses acronyms when the acronym is not maintained in Search Term 1 (e.g., user enters **`"ESB"`** or **`"DAA"`**, while `BUT000` stores **`"Electricity Supply Board"`** or **`"Dublin Airport Authority"`**).
-   * Our ABAP class dynamically generates an acronym-initials SQL pattern (`'ESB'` -> `'E* S* B*'`, `'DAA'` -> `'D* A* A*'`) alongside prefix queries on `BUT000`, passing real active `BUT000` candidates to Azure OpenAI for semantic comparison.
+> **A step-by-step guide to automating Business Partner (Customer & Supplier) address verification, tax number validation, data standardization, and duplicate detection in SAP MDG using Official Government Registries and AI.**
 
 ---
 
-## 🏗️ End-to-End Architecture
+## 📖 Introduction
+
+In every company using SAP, onboarding a new **Customer** or **Supplier (Vendor)** is a daily activity. However, the person requesting a new Business Partner—such as a buyer or sales representative—often enters incomplete, messy, or inaccurate information into the system:
+
+* They type short abbreviations or lowercase nicknames instead of the official legal company name (for example, typing **"ESB"** instead of **"Electricity Supply Board"**).
+* They leave out the postal code, put the house number and building name inside the street field, or type the wrong city/postal code combination.
+* They enter a Tax / VAT number that is expired, invalid, or belongs to a completely different country than the company's address.
+* They accidentally create a duplicate Customer or Vendor that already exists in SAP under its full legal name because standard SAP search cannot tell that **"ESB"** and **"Electricity Supply Board"** are the same organization.
+
+Normally, a **Master Data Steward** has to spend 15 to 30 minutes per request manually looking up company addresses on the internet, checking government tax portals, fixing typos, and searching for duplicates before approving the record.
+
+In this project, we automate that entire review directly inside **SAP Master Data Governance (SAP MDG)**. The moment a user enters basic information and clicks **Check**, the system connects to **official government/regulatory registries** and **AI** to verify the tax number, auto-fill the official registered street address and postal code, standardize the company name and search terms, and alert the user if a duplicate already exists in SAP.
+
+### 🎯 Why This Approach?
+
+This approach allows organizations to:
+
+* ✅ **Eliminate Manual Data Lookups:** Automatically fill missing street names, house numbers, postal codes, and cities from official registries instead of manual internet searches.
+* ✅ **Prevent Bad Data at the Front Door:** Catch invalid VAT/tax numbers and mismatched postal codes *before* the Change Request is even submitted for approval.
+* ✅ **Combine Official Truth with AI Intelligence:** Use official regulatory registries for 100% factual address and tax data (zero AI guessing), while using AI to format fields to SAP standards and detect acronym duplicates.
+* ✅ **Stop Hidden Acronym Duplicates:** Catch duplicates that standard character-based search misses (such as matching **"ESB"** to **"Electricity Supply Board"** or **"DAA"** to **"Dublin Airport Authority"**).
+* ✅ **Keep Standard SAP MDG Screens:** Works directly inside the standard SAP MDG Business Partner screen when clicking **Check**—no separate portal or extra screens required for users.
+
+---
+
+## 💼 Business Scenario
+
+**Challenge:** Business users submit Customer and Supplier requests in SAP MDG with incomplete addresses, unverified VAT/tax numbers, non-standard company names, and abbreviations that bypass standard duplicate checks. This leads to shipment failures, rejected tax invoices, duplicate vendors, and slow approval cycles.
+
+**Solution:** Implement an automated validation and enrichment service triggered on the SAP MDG **Check** action that performs four checks in under 2 seconds:
+
+1. **Official Address Verification & Auto-Fill:** Fetches and verifies the company's registered street, house number, postal code, and city from the official **G20 Global Legal Entity Identifier (GLEIF)** registry.
+2. **Official Government VAT Validation:** Checks whether the European VAT number is active in the **European Commission VIES** government database and confirms that the tax country matches the address country.
+3. **AI Data Standardization:** Uses **Azure OpenAI** to format the legal company name, generate clean SAP Search Terms, and split combined street/building strings into proper SAP address fields.
+4. **Smart Acronym & Semantic Duplicate Check:** Compares the incoming request against existing Business Partners in SAP (`BUT000`) to catch both name variations and acronym matches.
+
+**Outcome:** Clean, verified, and standardized Customer and Supplier master data on the very first click, reducing Data Steward review time from 20 minutes to seconds.
+
+---
+
+## 🏗️ Solution Architecture
+
+| Component | Description |
+| --- | --- |
+| **SAP Module** | SAP S/4HANA Master Data Governance (SAP MDG) |
+| **Master Data Object** | Business Partner (`BP` — Customer & Supplier) |
+| **MDG Extension Point** | Cross-Entity Rule Service BAdI (`USMD_RULE_SERVICE_CROSS_ET`) |
+| **ABAP Implementing Class** | `ZCL_MDG_BP_BTP_AI_GUARDIAN` (`IF_EX_USMD_RULE_SERVICE2`) |
+| **Active SAP Table Checked** | `BUT000` (Business Partner General Data for duplicate detection) |
+| **Cloud Orchestration Layer** | **n8n** (Ready to use) / **SAP BTP** (Cloud Foundry microservice) |
+| **Official Address Authority** | G20 GLEIF Regulatory Registry API (`api.gleif.org`) |
+| **Official Tax Authority** | European Commission VIES VAT API (`ec.europa.eu`) |
+| **AI Model** | Azure OpenAI (`GPT-4o` / `GPT-4o-mini`) |
+
+---
+
+## 📋 Implementation Guide
+
+Follow these phases in sequence to implement and test the solution in your own system:
+
+### Phase 1: [ABAP BAdI & Class Implementation](docs/01-badi-class-implementation.md)
+
+Build the SAP MDG backend connector:
+
+* Create implementing class `ZCL_MDG_BP_BTP_AI_GUARDIAN`
+* Implement interface `IF_EX_USMD_RULE_SERVICE2~DERIVE`
+* Read cross-entity Business Partner data (General Data, Address, Tax Numbers)
+* Query existing Business Partners from `BUT000` (including dynamic acronym pattern matching)
+* Write enriched fields back to the SAP MDG screen and display validation messages
+* Configure BAdI Enhancement Implementation `ZENH_MDG_BP_BTP_AI_GUARDIAN` in `SE19`
+
+### Phase 2: [Cloud Workflow Setup in n8n (Copy-Paste Ready)](docs/02-n8n-workflow-setup.md)
+
+Configure the validation and AI orchestration workflow in **n8n**:
+
+* Import the complete workflow JSON with one click (or copy-paste node by node)
+* Connect the Official GLEIF Address Registry and EU VIES VAT APIs (100% free, no API keys required)
+* Configure the Azure OpenAI prompt for SAP field standardization and duplicate detection
+* Expose the webhook endpoint to SAP using `ngrok`
+
+### Phase 3: [SAP BTP Implementation Guide](docs/03-sap-btp-setup.md)
+
+Deploy the orchestration service on **SAP Business Technology Platform (SAP BTP)**:
+
+* > **Note on SAP BTP:** At the time of building this project, the **SAP BTP Trial** environment was experiencing a platform outage. The SAP BTP folder (`btp/`) is maintained in this repository, and the full step-by-step SAP BTP deployment guide with screenshots will be updated in this section as soon as the trial service is back online.
+
+### Phase 4: [End-to-End Testing & Demo Scenarios](docs/04-testing.md)
+
+Validate all 4 governance capabilities in SAP MDG:
+
+* **Scenario 1:** Acronym expansion, address auto-fill, and duplicate detection (`ESB` → `Electricity Supply Board`)
+* **Scenario 2:** Messy street/house number splitting and live EU VAT verification (`Ryanair`)
+* **Scenario 3:** Tax country vs. address country mismatch warning
+* **Scenario 4:** Invalid VAT number and wrong postal code mismatch detection (`Kerry Group`)
+
+---
+
+## 📂 What's Inside
 
 ```text
-====================================================================================
- 🖥️ SAP S/4HANA MDG (Data Model: BP | CR Types: ZBP1P1, ZSUF1P1, ZCUF1P1)
-====================================================================================
-  BAdI Spot: USMD_RULE_SERVICE -> BAdI: USMD_RULE_SERVICE_CROSS_ET (Filter: MODEL=BP)
-  Class: ZCL_MDG_BP_BTP_AI_GUARDIAN (IF_EX_USMD_RULE_SERVICE2~DERIVE)
-   ├─ 1. Reads Delta + Model Buffer: BP_HEADER, BP_CENTRL, ADDRNO, AD_POSTAL, AD_NAME_O, BP_TAXNUM
-   ├─ 2. Queries real candidate BPs from BUT000 (including dynamic acronym initials E* S* B*)
-   ├─ 3. Prevents duplicate roundtrip calls via SHA1 state cache (ZMDG_BP_AI_GUARD_CACHE)
-   └─ 4. Sends JSON POST via SM59 Destination 'BTP_MDG_BP_AI' (or Webhook URL)
-                                    │
-                                    ▼
-====================================================================================
- ☁️ CLOUD ORCHESTRATION LAYER (Section 1: n8n   OR   Section 2: SAP BTP)
-====================================================================================
-   ├─ Step 1: Dynamic Acronym Expansion & Official G20 GLEIF API Lookup (api.gleif.org)
-   ├─ Step 2: Official EU Commission VIES VAT API Lookup (ec.europa.eu)
-   ├─ Step 3: Azure OpenAI (GPT-4o / GPT-4o-mini) Standardization & Semantic Match
-   └─ Step 4: Post-AI Live VIES Verification Guardrail & ABAP JSON Formatting
-                                    │
-                                    ▼
-====================================================================================
- 🖥️ BACK IN SAP S/4HANA MDG UI (io_write_data->write_data + et_message_info)
-====================================================================================
-   ✨ Auto-writes derived fields to BP_CENTRL, AD_POSTAL, AD_NAME_O, and BP_TAXNUM
-   ✅ Displays verification, enrichment, mismatch, and duplicate alerts on the CR UI
+sap-mdg-bp-ai-validation-enrichment/
+│
+├── docs/
+│   ├── images/                                (Screenshots: MDG UI before/after, n8n workflow, test cases)
+│   ├── 01-badi-class-implementation.md        (Phase 1: Complete ABAP Class & BAdI code guide)
+│   ├── 02-n8n-workflow-setup.md               (Phase 2: Copy-paste n8n nodes, prompts, and workflow JSON)
+│   ├── 03-sap-btp-setup.md                    (Phase 3: SAP BTP setup status & architecture)
+│   └── 04-testing.md                          (Phase 4: Step-by-step test scenarios with screenshots)
+│
+├── n8n/
+│   ├── mdg-bp-ai-guardian-workflow.json       (Full n8n workflow for 1-click import)
+│   ├── node2-gleif-vies-lookup.js             (Node 2 JavaScript code)
+│   ├── node3-azure-openai-prompt.txt          (Node 3 Azure OpenAI prompt)
+│   └── node4-vies-verify-format-abap.js       (Node 4 JavaScript code)
+│
+├── btp/
+│   └── README.md                              (SAP BTP microservice files - pending trial outage resolution)
+│
+└── README.md
 ```
 
 ---
 
-## ⚡ Section 1: `n8n` + `ngrok` Setup (Copy-Paste Ready)
+## 🎓 What You'll Learn
 
-![n8n Workflow Overview](docs/images/02-n8n-workflow-canvas.png)
+By following this guide, you'll understand:
 
-### Option 1A: One-Click Import into `n8n`
-1. Open [`n8n/mdg-bp-ai-guardian-workflow.json`](n8n/mdg-bp-ai-guardian-workflow.json) and copy the entire JSON file.
-2. Open a blank workflow canvas in **n8n** and press **`Ctrl + V`** (Paste).
-3. Connect your **Azure OpenAI Chat Model** node to the `Model*` input of the **Basic LLM Chain** node and toggle the workflow **Active**.
-
-### Option 1B: Node-by-Node Copy-Paste Files
-* **Node 1 (`Webhook`):** `POST`, Path: `api/v1/validate-bp`, Respond: `Using 'Respond to Webhook' Node`
-* **Node 2 (`EU VIES & GLEIF Lookup`):** Copy code from [`n8n/node2-gleif-vies-lookup.js`](n8n/node2-gleif-vies-lookup.js)
-* **Node 3 (`Basic LLM Chain`):** Copy prompt from [`n8n/node3-azure-openai-prompt.txt`](n8n/node3-azure-openai-prompt.txt)
-* **Node 4 (`Format ABAP JSON`):** Copy code from [`n8n/node4-vies-verify-format-abap.js`](n8n/node4-vies-verify-format-abap.js)
+* How to read and write multiple entities simultaneously in SAP MDG Business Partner using `USMD_RULE_SERVICE_CROSS_ET`
+* How to automatically derive and populate fields on the SAP MDG UI (`BP_CENTRL`, `AD_POSTAL`, `AD_NAME_O`, `BP_TAXNUM`)
+* How to prevent Grounding/AI hallucinations in Master Data by combining **Official Government APIs** with **LLMs**
+* How to catch acronym-based duplicates in `BUT000` that standard SAP duplicate checks miss
+* How to connect SAP S/4HANA MDG to external cloud workflows (`n8n` / `SAP BTP`) via REST/JSON
 
 ---
 
-## ☁️ Section 2: `SAP BTP` Cloud Foundry Setup
+## 🛠️ Prerequisites
 
-"At the time of this project building SAP BTP trail account currently facing outage. I will try to add SAP BTP later"
+**System Requirements:**
+
+* SAP S/4HANA with SAP MDG for Business Partner configured
+* ABAP development authorization (`SE24`, `SE19`, or Eclipse ADT)
+* `n8n` instance (local or cloud) with `ngrok` for webhook connectivity (or SAP BTP account)
+* Azure OpenAI API key (or compatible LLM endpoint)
+
+**Companion Guides (If you are new to creating ABAP classes or MDG objects):**
+
+* [How to Create a Custom Object with Reuse Mode in SAP MDG](https://github.com/E2cyber/sap-mdg-custom-site-reuse-mode)
+* [Custom Fiori App for SAP MDG Custom Object](https://github.com/E2cyber/sap-fiori-mdg-custom-site-app)
 
 ---
 
-## 🖥️ SAP S/4HANA MDG ABAP Implementation
+## 💡 When to Use This Pattern
 
-All ABAP artifacts are located in [`src/abap/`](src/abap/):
-* **Implementing Class:** [`src/abap/zcl_mdg_bp_btp_ai_guardian.clas.abap`](src/abap/zcl_mdg_bp_btp_ai_guardian.clas.abap)
-* **ABAP Unit Test Suite (31 Unit Tests):** [`src/abap/zcl_mdg_bp_btp_ai_guardian.clas.testclasses.abap`](src/abap/zcl_mdg_bp_btp_ai_guardian.clas.testclasses.abap)
-* **Enhancement Implementation (`SE19`):** [`src/abap/zenh_mdg_bp_btp_ai_guardian.enho.json`](src/abap/zenh_mdg_bp_btp_ai_guardian.enho.json)
+This implementation pattern is ideal when:
+
+* Your Data Stewards spend too much time manually verifying Customer/Vendor addresses and tax numbers
+* Business users frequently enter abbreviations, acronyms, or incomplete address data in MDG requests
+* You want real-time validation against external government registries (GLEIF, EU VIES) inside standard MDG screens
+* You want to enrich master data using AI while guaranteeing 100% factual accuracy from authoritative sources
 
 ---
 
-## 🎬 Live Demo Screenshots & Test Scenarios
+## 👤 Author
 
-![SAP MDG Live Demo Result](docs/images/01-mdg-bp-ai-demo-result.png)
+**Naveen Neelakandan**  
+SAP MDG Consultant
 
-| Scenario | MDG User Input | Expected Automated Result on Click of `Check` |
-| :--- | :--- | :--- |
-| **1. Acronym + Address Enrichment (`ESB`)** | **Name 1:** `ESB`<br>**Country:** `IE` | • Expands `Name 1` -> **`Electricity Supply Board`**<br>• Populates `Search Terms` -> **`ESB` / `DUBLIN`**<br>• Enriches `AD_POSTAL` from GLEIF -> **`Fitzwilliam Street Lower`, `27`, `D02 KT92`, `Dublin`**<br>• Matches existing BP **`0001000825`** in `BUT000` via dynamic acronym pattern `E* S* B*` |
-| **2. Messy Street Split & Live EU VAT (`Ryanair`)** | **Name 1:** `ryanair airline dublin`<br>**Street:** `1 Airside Business Park, Swords`<br>**Country:** `IE`<br>**Tax (`IE0`):** `IE4749148U` | • Standardizes `Name 1` -> **`Ryanair Designated Activity Company`**<br>• Splits `Street` -> **`Airside Business Park`** & `House No` -> **`1`**<br>• Enriches `Postal Code` -> **`K67 NY94`**<br>• Verifies **`IE4749148U`** live via EU Commission VIES API |
-| **3. Tax Country vs. Address Country Mismatch** | **Name 1:** `Unilever PLC`<br>**Country:** `NL`<br>**Tax (`IE0`):** `IE4749148U` | • Raises MDG Warning: **`Tax Country (IE) does not match Address Country (NL)`** |
-| **4. Invalid EU VAT & Postal Code Mismatch** | **Name 1:** `Kerry Group`<br>**Postal Code:** `D01 R2P3`<br>**City:** `Tralee`, **Country:** `IE`<br>**Tax (`IE0`):** `IE9999999X` | • Live VIES check flags **`EU VAT IE9999999X is INVALID in official VIES registry (IE)`**<br>• GLEIF check flags **`Address mismatch: Entered D01 R2P3, Official registry is V92 EH11 (Tralee)`** and updates Postal Code to **`V92 EH11`** |
+---
+
+## 🤝 How to Use This Repository
+
+1. **Read the overview** (this README)
+2. **Follow the phases** in sequence (`docs/` folder)
+3. **Copy and paste** the ABAP class code and `n8n` workflow into your sandbox
+4. **Run the test scenarios** in `docs/04-testing.md`
+5. **Share your feedback** via issues or pull requests
+
+---
+
+## ⭐ Found This Helpful?
+
+If this guide helped you understand how to integrate AI and official registries with SAP MDG, please:
+
+* ⭐ **Star this repository**
+* 🔄 **Share with your network**
+* 💬 **Leave feedback or questions in Issues**
+
+---
+
+**Happy Implementing! 🚀**
+```

@@ -4,8 +4,8 @@ An enterprise-grade **AI & Authoritative Regulatory Registry Validation, Enrichm
 
 When a requester or Data Steward clicks **Check** on a Business Partner Change Request (`ZBP1P1`, `ZSUF1P1`, `ZCUF1P1`), the cross-entity derivation BAdI **`USMD_RULE_SERVICE_CROSS_ET`** (`IF_EX_USMD_RULE_SERVICE2~DERIVE`) communicates with a cloud orchestration service (**n8n** or **SAP BTP**) to execute **4 automated governance checks** in under 2 seconds and write enriched fields directly onto the MDG UI.
 
-> **Companion Repositories (Prerequisite ABAP & MDG Setup Guides):**
-> For step-by-step instructions on creating ABAP classes in `SE24`/Eclipse ADT and configuring MDG custom objects/OData, see:
+> **Companion Repositories (If your new to sap in this guides i explained how to create class and other Abap ojects):**
+> For step-by-step instructions on creating ABAP classes in `SE24` configuring MDG custom objects/OData, see:
 > * [sap-mdg-custom-site-reuse-mode](https://github.com/E2cyber/sap-mdg-custom-site-reuse-mode)
 > * [sap-fiori-mdg-custom-site-app](https://github.com/E2cyber/sap-fiori-mdg-custom-site-app)
 

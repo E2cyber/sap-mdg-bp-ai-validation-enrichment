@@ -225,4 +225,5 @@ If this guide helped you understand how to integrate AI and official registries 
 ---
 
 **Happy Implementing! 🚀**
+
 ---

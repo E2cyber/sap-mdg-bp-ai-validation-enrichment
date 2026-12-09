@@ -1,1 +1,1 @@
-Note on SAP BTP: At the time of building this project, the SAP BTP Trial environment was experiencing a platform outage. The SAP BTP folder (btp/) is maintained in this repository, and the full step-by-step SAP BTP deployment guide with screenshots will be updated in this section as soon as the trial service is back online.
+

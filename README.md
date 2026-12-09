@@ -6,32 +6,68 @@
 ![n8n](https://img.shields.io/badge/Workflow-n8n_%7C_SAP_BTP-EA4B71?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 
-> **A step-by-step guide to automating Business Partner (Customer & Supplier) address verification, tax number validation, data standardization, and duplicate detection in SAP MDG using Official Government Registries and AI.**
+> **A step-by-step guide to automating Business Partner (Customer & Supplier) address verification, tax number validation, data standardization, and duplicate detection in SAP MDG by combining Official Government Registries with AI.**
 
 ---
 
-## 📖 Introduction
+## 📖 Introduction: What Problem Are We Solving?
 
-In every company using SAP, onboarding a new **Customer** or **Supplier (Vendor)** is a daily activity. However, the person requesting a new Business Partner—such as a buyer or sales representative—often enters incomplete, messy, or inaccurate information into the system:
+In every company using SAP, onboarding a new **Customer** or **Supplier (Vendor)** is a daily task. However, the business user requesting the record—such as a buyer, store manager, or sales representative—rarely enters clean, complete legal data:
 
-* They type short abbreviations or lowercase nicknames instead of the official legal company name (for example, typing **"ESB"** instead of **"Electricity Supply Board"**).
-* They leave out the postal code, put the house number and building name inside the street field, or type the wrong city/postal code combination.
-* They enter a Tax / VAT number that is expired, invalid, or belongs to a completely different country than the company's address.
-* They accidentally create a duplicate Customer or Vendor that already exists in SAP under its full legal name because standard SAP search cannot tell that **"ESB"** and **"Electricity Supply Board"** are the same organization.
+* **They use everyday abbreviations instead of legal names:** A user in Ireland types **"ESB"** instead of **"Electricity Supply Board"**, or **"DAA"** instead of **"Dublin Airport Authority Public Limited Company"**.
+* **They paste messy, combined addresses into a single box:** Instead of separating the street, house number, and building name into SAP's dedicated fields, they type `"Unit 4, 1 Airside Business Park, Swords"` all into the `Street` field and leave `House Number` and `Postal Code` blank.
+* **They enter wrong postal codes or mismatched tax numbers:** They type a Dublin postal code for a company located in another city, or enter an Irish VAT number (`IE...`) for a vendor whose address is in the Netherlands (`NL`).
+* **They create hidden duplicate vendors:** Because the existing vendor in SAP is saved under its full legal name (`"Electricity Supply Board"`), standard SAP spelling search does not realize that a new request for `"ESB"` is the exact same company.
 
-Normally, a **Master Data Steward** has to spend 15 to 30 minutes per request manually looking up company addresses on the internet, checking government tax portals, fixing typos, and searching for duplicates before approving the record.
+As a result, a **Master Data Steward** has to spend 15 to 30 minutes on every single request manually searching the internet, checking government tax portals, splitting address fields by hand, and hunting for duplicates before approving the record.
 
-In this project, we automate that entire review directly inside **SAP Master Data Governance (SAP MDG)**. The moment a user enters basic information and clicks **Check**, the system connects to **official government/regulatory registries** and **AI** to verify the tax number, auto-fill the official registered street address and postal code, standardize the company name and search terms, and alert the user if a duplicate already exists in SAP.
+---
 
-### 🎯 Why This Approach?
+## 🤔 How Is This Different from a Traditional Dun & Bradstreet (D&B) Lookup? (And Why Do We Need AI?)
 
-This approach allows organizations to:
+A common question is: *"Can't we just connect a traditional lookup service like Dun & Bradstreet (D&B) or a standard postal API to copy values into SAP MDG? Why is AI needed?"*
 
-* ✅ **Eliminate Manual Data Lookups:** Automatically fill missing street names, house numbers, postal codes, and cities from official registries instead of manual internet searches.
-* ✅ **Prevent Bad Data at the Front Door:** Catch invalid VAT/tax numbers and mismatched postal codes *before* the Change Request is even submitted for approval.
-* ✅ **Combine Official Truth with AI Intelligence:** Use official regulatory registries for 100% factual address and tax data (zero AI guessing), while using AI to format fields to SAP standards and detect acronym duplicates.
-* ✅ **Stop Hidden Acronym Duplicates:** Catch duplicates that standard character-based search misses (such as matching **"ESB"** to **"Electricity Supply Board"** or **"DAA"** to **"Dublin Airport Authority"**).
-* ✅ **Keep Standard SAP MDG Screens:** Works directly inside the standard SAP MDG Business Partner screen when clicking **Check**—no separate portal or extra screens required for users.
+Traditional lookup APIs (like D&B) are **strict database searches**. They work well when the user already knows the exact D-U-N-S number or types the exact legal name and clean address. **However, traditional lookup APIs fail in four everyday situations where human intelligence (AI) is required:**
+
+### 1. Users Type Abbreviations & Nicknames, Not Legal Names
+* **Familiar Example:** A buyer wants to onboard the national power utility and types **`"ESB"`** (or **`"esb power dublin"`**) in the Name field.
+* **What happens in a normal D&B / Registry Lookup:** A standard API searches literally for the letters `"ESB"`, fails to match the full legal name, or returns dozens of unrelated companies.
+* **Why AI is needed:** AI understands context and abbreviations. It recognizes that `"ESB"` in Ireland (`IE`) is the acronym for **`Electricity Supply Board`**, resolves the official legal name, and then pulls the verified legal address from the official registry.
+
+### 2. Raw Addresses Don't Fit SAP's Strict Field Structure
+* **Familiar Example:** A user (or even an external registry lookup) provides a single combined address line:
+  > **`"Building 2, 1 Airside Business Park, Swords"`** or **`"27 Fitzwilliam Street Lower"`**
+* **What happens in a normal D&B / API derivation:** It copies that entire raw string straight into SAP's `Street` field and leaves SAP's **`House Number`** and **`Street Supplement`** fields blank! Later, shipping carrier labels (DHL/FedEx) and tax invoices fail because SAP requires the Street Name, House Number, and Building/Floor in three separate fields.
+* **Why AI is needed:** AI reads the messy address just like an experienced Data Steward and splits it cleanly into SAP's exact fields:
+  * **Street:** `Airside Business Park`
+  * **House Number:** `1`
+  * **Street Supplement:** `Building 2`
+
+### 3. Catching "Same Meaning, Different Spelling" Duplicates in SAP
+* **Familiar Example:** Your SAP system already has a vendor created two years ago named **`"Dublin Airport Authority Public Limited Company"`**. Today, a user creates a new request and types **`"DAA"`** (or **`"Dublin Airport"`**).
+* **What happens in standard SAP / Lookup search:** Standard duplicate checks compare characters (`D-A-A` vs. `D-u-b-l-i-n...`). Because the letters don't match, SAP reports *"No duplicate found"* and allows a duplicate vendor to be created.
+* **Why AI is needed:** Our solution dynamically extracts acronym patterns from your SAP table (`BUT000`) and uses AI to compare business meaning—immediately warning the user:
+  > *"⚠️ AI Duplicate Alert: 96% match with existing BP 0001000826 (Dublin Airport Authority Public Limited)"*
+
+### 4. Smart SAP Search Term Generation & Cross-Field Validation
+* **Familiar Example:** When a company name is **`"Ryanair Designated Activity Company"`**, how should buyers search for it in SAP? By **`"RYANAIR"`** and **`"DUBLIN"`**!
+* **Why AI is needed:** Instead of blindly copying the first 10 letters of a company name into SAP's Search Term fields, AI extracts the **primary brand/acronym** (`RYANAIR` or `ESB`) into **Search Term 1** and the **standardized city** (`DUBLIN`) into **Search Term 2**, while cross-checking that the **VAT Country**, **Address Country**, and **Postal Code** all agree with each other.
+
+---
+
+### ⚖️ Summary: Traditional D&B Lookup vs. Official Registries + AI
+
+| Everyday Scenario | Traditional D&B / Standard API Lookup | This Solution (Official Registries + AI) |
+| --- | --- | --- |
+| **Cost & Licensing** | Expensive commercial per-record subscription | **100% Free** official government/regulatory APIs (G20 GLEIF + EU VIES) |
+| **User types an acronym (`"ESB"` or `"DAA"`)** | Fails to match or returns noisy results | Resolves acronym $\rightarrow$ official legal name **`Electricity Supply Board`** |
+| **Combined address (`"27 Fitzwilliam St Lower, Floor 2"`)** | Dumps whole string into `Street`; leaves `House No` blank | Splits cleanly into `Street`, `House No` (`27`), and `Supplement` (`Floor 2`) |
+| **Existing SAP BP has legal name, user types acronym** | Misses duplicate completely (0% character match) | Catches acronym duplicate in `BUT000` (e.g., `"ESB"` = `"Electricity Supply Board"`) |
+| **SAP Search Terms (`Search Term 1 / 2`)** | Left blank or truncated mechanically | Auto-generates meaningful brand acronym (`ESB`) + city (`DUBLIN`) |
+| **Source of Truth for Postal Code & VAT** | Commercial database | **100% Official Regulatory Truth** (GLEIF & EU Commission VIES — zero AI guessing!) |
+
+> **Important Design Principle — Why AI Never "Makes Up" an Address or Tax Status:**  
+> We do **not** ask AI to guess postal codes or VAT numbers from memory. First, the workflow queries **official government/regulatory APIs** (**G20 GLEIF** for registered company addresses and **European Commission VIES** for live VAT validity). Then, **AI** is used only to interpret messy user input, format the verified registry data into SAP's strict field structure, and detect semantic duplicates.
 
 ---
 
@@ -39,7 +75,7 @@ This approach allows organizations to:
 
 **Challenge:** Business users submit Customer and Supplier requests in SAP MDG with incomplete addresses, unverified VAT/tax numbers, non-standard company names, and abbreviations that bypass standard duplicate checks. This leads to shipment failures, rejected tax invoices, duplicate vendors, and slow approval cycles.
 
-**Solution:** Implement an automated validation and enrichment service triggered on the SAP MDG **Check** action that performs four checks in under 2 seconds:
+**Solution:** Implement an automated validation and enrichment service triggered when the user clicks **Check** in SAP MDG that performs four checks in under 2 seconds:
 
 1. **Official Address Verification & Auto-Fill:** Fetches and verifies the company's registered street, house number, postal code, and city from the official **G20 Global Legal Entity Identifier (GLEIF)** registry.
 2. **Official Government VAT Validation:** Checks whether the European VAT number is active in the **European Commission VIES** government database and confirms that the tax country matches the address country.
@@ -137,9 +173,9 @@ sap-mdg-bp-ai-validation-enrichment/
 
 By following this guide, you'll understand:
 
+* Why combining **Official Regulatory APIs** with **AI** outperforms traditional D&B/keyword lookups
 * How to read and write multiple entities simultaneously in SAP MDG Business Partner using `USMD_RULE_SERVICE_CROSS_ET`
 * How to automatically derive and populate fields on the SAP MDG UI (`BP_CENTRL`, `AD_POSTAL`, `AD_NAME_O`, `BP_TAXNUM`)
-* How to prevent Grounding/AI hallucinations in Master Data by combining **Official Government APIs** with **LLMs**
 * How to catch acronym-based duplicates in `BUT000` that standard SAP duplicate checks miss
 * How to connect SAP S/4HANA MDG to external cloud workflows (`n8n` / `SAP BTP`) via REST/JSON
 
@@ -158,17 +194,6 @@ By following this guide, you'll understand:
 
 * [How to Create a Custom Object with Reuse Mode in SAP MDG](https://github.com/E2cyber/sap-mdg-custom-site-reuse-mode)
 * [Custom Fiori App for SAP MDG Custom Object](https://github.com/E2cyber/sap-fiori-mdg-custom-site-app)
-
----
-
-## 💡 When to Use This Pattern
-
-This implementation pattern is ideal when:
-
-* Your Data Stewards spend too much time manually verifying Customer/Vendor addresses and tax numbers
-* Business users frequently enter abbreviations, acronyms, or incomplete address data in MDG requests
-* You want real-time validation against external government registries (GLEIF, EU VIES) inside standard MDG screens
-* You want to enrich master data using AI while guaranteeing 100% factual accuracy from authoritative sources
 
 ---
 

@@ -1242,7 +1242,7 @@ Click on method `ADD_MESSAGES` and add this code:
 4. Under **Filter Values**, add filter **`MODEL = 'BP'`**.
 5. Click **Activate** (`Ctrl+F3`) and verify the Enhancement Implementation status is **Active**.
 
-![SE19 BAdI Enhancement Implementation](images/phase1/badi-implementation-se19.png)
+
 
 ---
 

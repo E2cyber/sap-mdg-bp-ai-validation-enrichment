@@ -14,7 +14,7 @@ When a requester or Data Steward clicks **Check** on a Business Partner Change R
 ## 🎯 Core Capabilities (The 4 Governance Pillars)
 
 1. **📍 Official Postal & Address Verification (G20 GLEIF Registry API)**
-   * Queries the authoritative **[Global Legal Entity Identifier Foundation (GLEIF) API](https://api.gleif.org/api/v1/lei-records)** (`api.gleif.org`) dynamically in real time.
+   * Queries the authoritative **[Global Legal Entity Identifier Foundation (GLEIF) API]** (`api.gleif.org`) dynamically in real time.
    * Verifies or auto-derives the official registered **Street (`STREET`)**, **House Number (`HOUSE_NR1`)**, **Street Supplement (`STRSUPPL1`)**, **Postal Code (`POST_COD1`)**, **City (`CITY1`)**, **Country (`REF_POSTA`)**, and **SAP Region (`RFE_POST`)** directly into MDG entity `AD_POSTAL`.
    * Flags an MDG Warning (`005`) if the user-entered Postal Code conflicts with the official registry.
 

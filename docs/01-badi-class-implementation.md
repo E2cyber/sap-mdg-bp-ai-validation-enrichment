@@ -41,18 +41,7 @@ It implements the interface `IF_EX_USMD_RULE_SERVICE2` (BAdI `USMD_RULE_SERVICE_
 
 ---
 
-### Step 4: Add Types, Constants & Method Definitions (Class Definition)
-
-In the class definition (`PUBLIC SECTION` and `PRIVATE SECTION`), define the request/response structures, internal state types, and constants:
-
-```abap
-" Paste the CLASS zcl_mdg_bp_btp_ai_guardian DEFINITION ... ENDCLASS block here from your SAP system
-" (Remember to replace your live ngrok URL in gc_fallback_url with a placeholder URL)
-```
-
----
-
-### Step 5: Review Methods
+### Step 4: Review Methods
 
 1. Navigate to the **Methods** tab (or open the Enhancement Implementation in **SE19**)
 2. You should see the interface method and helper methods listed:

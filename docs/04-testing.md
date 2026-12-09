@@ -35,6 +35,7 @@ To verify that our dynamic acronym duplicate check catches a duplicate even when
 2. Enter only the minimal abbreviated details below, leaving **Search Terms**, **Street**, **House Number**, **Postal Code**, and **City** completely blank:
 
 ![Create Business Partner - Before Check](images/phase4/01-bp-before-check.png)
+![Create Business Partner - Before Check](images/phase4/01-bp-before-check-1.png)
 
 **Sample Test Data Entered by User:**
 

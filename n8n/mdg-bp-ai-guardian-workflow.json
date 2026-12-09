@@ -1,0 +1,129 @@
+{
+  "name": "MDG BP AI Guardian",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mdg-bp-ai-guardian",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "Webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Node 1: Input Validation + Normalize\n\nconst body = $json;\n\nfunction required(field) {\n  if (!body[field] || String(body[field]).trim().length === 0) {\n    throw new Error(`Missing required field: ${field}`);\n  }\n}\n\nrequired('bpName');\nrequired('country');\n\nreturn [\n  {\n    json: {\n      requestId: body.requestId || `REQ-${Date.now()}`,\n      bpName: String(body.bpName).trim(),\n      country: String(body.country).trim().toUpperCase(),\n      vatNumber: body.vatNumber ? String(body.vatNumber).replace(/\s+/g, '').toUpperCase() : '',\n      address: body.address || {},\n      mdg: body.mdg || {},\n      settings: body.settings || {\n        similarityThreshold: 0.86,\n        enableEnrichment: true\n      }\n    }\n  }\n];"
+      },
+      "id": "Node1",
+      "name": "1-Validate-Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node 2: Call GLEIF + VIES (authoritative registries)\n\n// This node expects a helper JS file shipped in this repo for reference.\n// In n8n, you can paste the content of n8n/node2-gleif-vies-lookup.js into this node.\n\nreturn items;"
+      },
+      "id": "Node2",
+      "name": "2-GLEIF-VIES-Lookup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node 3: Azure OpenAI Prompt (semantic duplicate detection + enrichment)\n\n// This node expects a prompt template shipped in this repo.\n// Paste n8n/node3-azure-openai-prompt.txt into your LLM node or code node.\n\nreturn items;"
+      },
+      "id": "Node3",
+      "name": "3-Azure-OpenAI-Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node 4: Format Output for ABAP MDG Derivation\n\n// Paste the content of n8n/node4-vies-verify-format-abap.js here in n8n.\n\nreturn items;"
+      },
+      "id": "Node4",
+      "name": "4-Format-For-ABAP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "1-Validate-Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1-Validate-Input": {
+      "main": [
+        [
+          {
+            "node": "2-GLEIF-VIES-Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2-GLEIF-VIES-Lookup": {
+      "main": [
+        [
+          {
+            "node": "3-Azure-OpenAI-Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3-Azure-OpenAI-Prompt": {
+      "main": [
+        [
+          {
+            "node": "4-Format-For-ABAP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "settings": {
+    "timezone": "Europe/Brussels"
+  },
+  "id": "MDG_BP_AI_GUARDIAN"
+}

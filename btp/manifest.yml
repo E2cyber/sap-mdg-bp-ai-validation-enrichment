@@ -1,0 +1,10 @@
+---
+applications:
+  - name: mdg-bp-ai-guardian
+    memory: 256M
+    instances: 1
+    buildpacks:
+      - python_buildpack
+    command: python app.py
+    routes:
+      - route: mdg-bp-ai-guardian.cfapps.eu10.hana.ondemand.com

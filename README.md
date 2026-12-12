@@ -179,7 +179,7 @@ sap-mdg-bp-ai-validation-enrichment/
 │   ├── images/                                (Screenshots: SE19 BAdI, n8n workflow, MDG UI testing)
 │   ├── 01-badi-class-implementation.md        (Phase 1: Complete method-by-method ABAP Class & BAdI guide)
 │   ├── 02-n8n-workflow-setup.md               (Phase 2: Copy-paste n8n nodes, prompts, and workflow JSON)
-│   └── 04-testing.md                          (Phase 3: End-to-end test scenario with screenshots)
+│   └── 03-testing.md                          (Phase 3: End-to-end test scenario with screenshots)
 │
 ├── n8n/
 │   ├── mdg-bp-ai-guardian-workflow.json       (Full n8n workflow for 1-click import)

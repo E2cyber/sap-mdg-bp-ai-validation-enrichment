@@ -2,9 +2,9 @@
 
 ## Overview
 
-The BAdI Implementing Class is the core component that handles all data operations between the SAP MDG Business Partner screen, the active SAP database (`BUT000`), and our external validation and AI enrichment service (`n8n` or `SAP BTP`).
+The BAdI Implementing Class is the core component that handles all data operations between the SAP MDG Business Partner screen, the active SAP database (`BUT000`), and our external registry and AI enrichment workflow (`n8n`).
 
-It implements the interface `IF_EX_USMD_RULE_SERVICE2` (BAdI `USMD_RULE_SERVICE_CROSS_ET`), which provides cross-entity read and write access across General Data (`BP_CENTRL`), Address Data (`AD_POSTAL`, `AD_NAME_O`), and Tax Numbers (`BP_TAXNUM`) during the MDG **Check** action.
+It implements the interface `IF_EX_USMD_RULE_SERVICE2` (BAdI `USMD_RULE_SERVICE_CROSS_ET`), which provides cross-entity read and write access across General Data (`BP_CENTRL`) and Address Data (`AD_POSTAL`, `AD_NAME_O`) during the MDG **Check** action.
 
 **Class Name:** `ZCL_MDG_BP_BTP_AI_GUARDIAN`  
 **Enhancement Implementation:** `ZENH_MDG_BP_BTP_AI_GUARDIAN`
@@ -14,7 +14,7 @@ It implements the interface `IF_EX_USMD_RULE_SERVICE2` (BAdI `USMD_RULE_SERVICE_
 ## 1.1 Create BAdI Implementing Class
 
 ### Step 1: Create Class
-1. Open transaction **SE24** 
+1. Open transaction **SE24**
 2. Enter class name: `ZCL_MDG_BP_BTP_AI_GUARDIAN`
 3. Click **Create**
 
@@ -44,35 +44,45 @@ It implements the interface `IF_EX_USMD_RULE_SERVICE2` (BAdI `USMD_RULE_SERVICE_
 ### Step 4: Review Methods
 
 1. Navigate to the **Methods** tab (or open the Enhancement Implementation in **SE19**)
-2. You should see the interface method and helper methods listed:
+2. You should see the interface method and all 25 private helper methods listed:
 
 ![Methods List in SE19](images/phase1/badi-methods-list.png)
 
-**Methods to Implement:**
-- `IF_EX_USMD_RULE_SERVICE2~DERIVE` - Main BAdI trigger executed when the user clicks **Check**
-- `BUILD_ACRONYM_PATTERN` - Converts short abbreviations (e.g., `ESB`) into SQL initials patterns (`E* S* B*`)
-- `GET_CR_TYPE` - Reads the active Change Request type from the MDG application context
-- `IS_TARGET_CR_TYPE` - Restricts execution to target Business Partner / Customer / Supplier CR types
-- `GET_VALUE` - Dynamically extracts a field value from an MDG entity structure
-- `READ_ENTITY` - Reads entity data from the current screen delta buffer with fallback to the MDG model buffer
-- `READ_BP_DATA` - Collects General Data, Address, and Tax Number fields across BP entities
-- `READ_EXISTING_BPS_FROM_BUT000` - Queries active `BUT000` records for prefix and acronym duplicate candidates
-- `BUILD_REQUEST` - Assembles the outbound JSON request structure
-- `CALL_BTP_SERVICE` - Sends the HTTP POST payload to `n8n` / `SAP BTP` via `SM59` or URL
-- `ADD_CHANGE` - Tracks modified fields that need to be written back to the UI
-- `WRITE_ENTITY` - Writes derived fields into an MDG entity buffer (`io_write_data->write_data`)
-- `WRITE_DERIVED` - Orchestrates UI write-back across `BP_CENTRL`, `AD_POSTAL`, `AD_NAME_O`, and `BP_TAXNUM`
-- `BUILD_POST_STATE` - Builds the post-derivation state hash to prevent duplicate roundtrip calls
-- `GET_TEMPLATE` - Provides message text templates for UI notifications
-- `ADD_MESSAGE` - Formats message variables (`MSGV1..MSGV4`) and appends to `et_message_info`
-- `ADD_MESSAGES` - Evaluates validation statuses and generates user-facing Info/Warning messages
+**Methods to Implement (26 Total):**
+1. `IF_EX_USMD_RULE_SERVICE2~DERIVE` *(Public)* — Execute Derivations (Main BAdI entry point on **Check**)
+2. `GET_CR_TYPE` *(Private)* — Reads the active Change Request type from the MDG application context
+3. `IS_TARGET_CR_TYPE` *(Private)* — Restricts execution to target Business Partner / Customer / Supplier CR types
+4. `GET_VALUE` *(Private)* — Safely extracts a field value from a dynamic MDG entity structure
+5. `READ_ENTITY` *(Private)* — Reads entity data from the current screen delta buffer with fallback to the MDG model buffer
+6. `FIND_BP_HEADER` *(Private)* — Finds the active `BP_HEADER` key across changed entities in the current roundtrip
+7. `READ_BP_DATA` *(Private)* — Aggregates fields across `BP_HEADER`, `BP_CENTRL`, `AD_POSTAL`, `BP_ADDR`, and `AD_NAME_O`
+8. `BUILD_REQUEST` *(Private)* — Builds the outbound request structure for JSON serialization
+9. `CALL_BTP_SERVICE` *(Private)* — Sends the HTTP POST JSON payload to the `n8n` webhook
+10. `ADD_CHANGE` *(Private)* — Compares current screen value against derived value and queues changes
+11. `WRITE_ENTITY` *(Private)* — Writes changed attributes back to the MDG UI buffer (`io_write_data`)
+12. `WRITE_DERIVED` *(Private)* — Updates `BP_CENTRL` and `AD_POSTAL` (and `AD_NAME_O` for international versions)
+13. `READ_ADDRESS_NUMBER` *(Private)* — Resolves the active `ADDRNO` key from `BP_ADDR` / `ADDRNO` when `AD_POSTAL` is not yet in the delta buffer
+14. `BUILD_ACRONYM_PATTERN` *(Private)* — Converts short abbreviations (e.g., `ESB`, `DAA`) into SQL initials patterns (`E* S* B*`, `D* A* A*`)
+15. `MERGE_CANDIDATES` *(Private)* — Merges and deduplicates `BUT000` candidate rows
+16. `READ_EXISTING_BPS_FROM_BUT000` *(Private)* — Queries active `BUT000` organization records by prefix and dynamic acronym initials
+17. `GET_REQUEST_HASH` *(Private)* — Computes a SHA1 hash of the Business Partner state for roundtrip caching
+18. `BUILD_POST_STATE` *(Private)* — Builds the post-derivation state snapshot after writing derived fields
+19. `KEEP_DERIVED` *(Private)* — Retains the derived field value if non-initial, otherwise keeps the current value
+20. `CACHE_LOAD` *(Private)* — Loads the roundtrip cache table from ABAP memory
+21. `CACHE_LOOKUP` *(Private)* — Checks if the current state hash matches a pre-derivation (`R`) or post-derivation (`S`) cache entry
+22. `CACHE_STORE` *(Private)* — Stores the pre-derivation and post-derivation state hashes in ABAP memory
+23. `CLEAR_CACHE` *(Private)* — Clears the ABAP memory cache (used for isolated testing/reset)
+24. `GET_TEMPLATE` *(Private)* — Returns the message text template for a given message number
+25. `ADD_MESSAGE` *(Private)* — Formats placeholders and appends a message to the MDG message table
+26. `ADD_MESSAGES` *(Private)* — Evaluates the AI/registry response and outputs standardization, address enrichment, and duplicate alerts
 
 ---
 
 ## 1.2 Implement Methods
 
 ### Method 1: IF_EX_USMD_RULE_SERVICE2~DERIVE
-**Purpose:** Main entry point triggered when the user clicks **Check** in SAP MDG. It validates the Change Request type, reads cross-entity BP data, checks the SHA-1 roundtrip memory cache, invokes the cloud AI/Registry service, writes derived fields to the UI, and outputs validation messages.
+
+**Purpose:** Main entry point triggered when the user clicks **Check** in SAP MDG. Orchestrates reading screen data, checking the roundtrip memory cache, calling the `n8n` webhook, writing derived fields to the UI, and displaying messages.
 
 Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
 
@@ -83,7 +93,6 @@ Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
     DATA lv_resp  TYPE string.
     DATA lv_kind  TYPE char1.
     DATA lv_state TYPE string.
-    DATA lv_tax_written TYPE abap_bool.
 
     CLEAR et_message_info.
 
@@ -103,7 +112,7 @@ Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
     " Guardrail: nothing worth validating -> no HTTP call
     IF ls_bp-name_org1 IS INITIAL AND ls_bp-name1 IS INITIAL
        AND ls_bp-street IS INITIAL
-       AND ls_bp-post_cod1 IS INITIAL AND ls_bp-taxnum IS INITIAL.
+       AND ls_bp-post_cod1 IS INITIAL.
       RETURN.
     ENDIF.
 
@@ -152,7 +161,6 @@ Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
         RETURN.
     ENDTRY.
 
-    TRANSLATE ls_resp-vat_status  TO UPPER CASE.
     TRANSLATE ls_resp-addr_status TO UPPER CASE.
     TRANSLATE ls_resp-dup_status  TO UPPER CASE.
 
@@ -162,7 +170,6 @@ Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
                                is_bp         = ls_bp
                                is_resp       = ls_resp
                      IMPORTING ev_addr_state  = lv_state
-                               ev_tax_written = lv_tax_written
                      CHANGING  ct_message    = et_message_info ).
     ENDIF.
 
@@ -183,9 +190,7 @@ Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
                                                           is_bp      = ls_bp
                                                           is_resp    = ls_resp
                                                           " address fields only when they really are on the screen
-                                                          iv_address = xsdbool( lv_state = gc_addr_ok )
-                                                          " tax category + number only when BP_TAXNUM was written
-                                                          iv_tax     = lv_tax_written ) ) ).
+                                                          iv_address = xsdbool( lv_state = gc_addr_ok ) ) ) ).
       IF lv_hash_out IS NOT INITIAL AND lv_hash_out <> lv_hash_in.
         cache_store( iv_hash = lv_hash_out
                      iv_kind = gc_cache_skip ).
@@ -197,34 +202,9 @@ Click on method `IF_EX_USMD_RULE_SERVICE2~DERIVE` and add this code:
 
 ---
 
-### Method 2: BUILD_ACRONYM_PATTERN
-**Purpose:** Converts a 2-to-5 character abbreviation (such as `ESB` or `DAA`) into an SQL initials pattern (`E* S* B*` / `E% S% B%`) so that full legal names in `BUT000` (like `Electricity Supply Board`) are found even when the abbreviation is not stored in `BU_SORT1`.
+### Method 2: GET_CR_TYPE
 
-Click on method `BUILD_ACRONYM_PATTERN` and add this code:
-
-```abap
-  METHOD build_acronym_pattern.
-
-    " IBM -> 'I* B* M*' (CP pattern for the match code of 'International Business Machines');
-    " only 2 to 5 letters qualify as an acronym
-    IF NOT matches( val = iv_word pcre = `\p{L}{2,5}` ).
-      RETURN.
-    ENDIF.
-
-    DO strlen( iv_word ) TIMES.
-      DATA(lv_ch) = substring( val = iv_word off = sy-index - 1 len = 1 ).
-      rv_pattern = COND #( WHEN rv_pattern IS INITIAL
-                           THEN |{ lv_ch }*|
-                           ELSE |{ rv_pattern } { lv_ch }*| ).
-    ENDDO.
-
-  ENDMETHOD.
-```
-
----
-
-### Method 3: GET_CR_TYPE
-**Purpose:** Retrieves the current Change Request type from `CL_USMD_APP_CONTEXT=>GET_CONTEXT( )`.
+**Purpose:** Retrieves the current Change Request type from `CL_USMD_APP_CONTEXT`.
 
 Click on method `GET_CR_TYPE` and add this code:
 
@@ -249,8 +229,9 @@ Click on method `GET_CR_TYPE` and add this code:
 
 ---
 
-### Method 4: IS_TARGET_CR_TYPE
-**Purpose:** Guardrail that ensures the AI validation and enrichment logic only runs for configured Business Partner, Customer, and Supplier Change Request types.
+### Method 3: IS_TARGET_CR_TYPE
+
+**Purpose:** Checks whether the active Change Request type is one of the target Business Partner / Customer / Supplier Change Request types.
 
 Click on method `IS_TARGET_CR_TYPE` and add this code:
 
@@ -266,8 +247,9 @@ Click on method `IS_TARGET_CR_TYPE` and add this code:
 
 ---
 
-### Method 5: GET_VALUE
-**Purpose:** Helper method that safely reads a component value from a dynamically typed MDG entity row using `ASSIGN COMPONENT` and returns a condensed string.
+### Method 4: GET_VALUE
+
+**Purpose:** Safely extracts a component value from a dynamic MDG entity structure using field-symbols.
 
 Click on method `GET_VALUE` and add this code:
 
@@ -286,8 +268,9 @@ Click on method `GET_VALUE` and add this code:
 
 ---
 
-### Method 6: READ_ENTITY
-**Purpose:** Reads an MDG entity table first from the current roundtrip delta buffer (`io_changed_data->read_data`) and falls back to the active MDG staging buffer (`io_model->read_char_value`) when unchanged in the current roundtrip.
+### Method 5: READ_ENTITY
+
+**Purpose:** Reads modified rows from `io_changed_data->read_data`, and if the entity was not touched in the current roundtrip, falls back to reading from the MDG model buffer (`io_model->read_char_value`).
 
 Click on method `READ_ENTITY` and add this code:
 
@@ -368,8 +351,63 @@ Click on method `READ_ENTITY` and add this code:
 
 ---
 
+### Method 6: FIND_BP_HEADER
+
+**Purpose:** Locates the `BP_HEADER` key from whichever entity (`BP_HEADER`, `BP_CENTRL`, `AD_POSTAL`, `BP_ADDR`, `AD_NAME_O`) was modified in the current roundtrip so model fallback reads always have the key.
+
+Click on method `FIND_BP_HEADER` and add this code:
+
+```abap
+  METHOD find_bp_header.
+
+    DATA lt_entity TYPE STANDARD TABLE OF usmd_entity WITH DEFAULT KEY.
+    DATA lr_mod    TYPE REF TO data.
+    FIELD-SYMBOLS <lt_mod> TYPE ANY TABLE.
+    FIELD-SYMBOLS <ls_row> TYPE any.
+
+    IF io_changed_data IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    " every entity that carries BP_HEADER as key (ADDRNO is key-only: it has no BP_HEADER)
+    lt_entity = VALUE #( ( gc_entity_header ) ( gc_entity_centrl ) ( gc_entity_postal )
+                         ( gc_entity_addr ) ( gc_entity_name_o ) ).
+
+    LOOP AT lt_entity INTO DATA(lv_entity).
+      CLEAR lr_mod.
+      TRY.
+          io_changed_data->read_data(
+            EXPORTING
+              i_entity      = lv_entity
+              i_struct      = if_usmd_model_ext=>gc_struct_key_attr
+            IMPORTING
+              er_t_data_mod = lr_mod ).
+        CATCH cx_root.
+          CONTINUE.
+      ENDTRY.
+      IF lr_mod IS NOT BOUND.
+        CONTINUE.
+      ENDIF.
+      ASSIGN lr_mod->* TO <lt_mod>.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      LOOP AT <lt_mod> ASSIGNING <ls_row>.
+        rv_bp_header = get_value( is_row = <ls_row> iv_name = 'BP_HEADER' ).
+        IF rv_bp_header IS NOT INITIAL.
+          RETURN.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+
+  ENDMETHOD.
+```
+
+---
+
 ### Method 7: READ_BP_DATA
-**Purpose:** Reads and consolidates fields across `BP_HEADER`, `BP_CENTRL`, `ADDRNO`, `AD_POSTAL`, `AD_NAME_O`, and `BP_TAXNUM` into a single internal state structure (`ty_bp_state`).
+
+**Purpose:** Collects the current Business Partner name, search terms, and address fields across `BP_HEADER`, `BP_CENTRL`, `AD_POSTAL`, `BP_ADDR`, and `AD_NAME_O`.
 
 Click on method `READ_BP_DATA` and add this code:
 
@@ -381,14 +419,22 @@ Click on method `READ_BP_DATA` and add this code:
     FIELD-SYMBOLS <lt_data> TYPE ANY TABLE.
     FIELD-SYMBOLS <ls_row>  TYPE any.
 
+    " 0) The BP key FIRST. A roundtrip may touch only one entity (e.g. only BP_CENTRL after the user
+    "    edited the name): read_entity can fall back to the model (the data of the earlier
+    "    roundtrips) only when it knows BP_HEADER, so every read below needs it from the start.
+    rs_bp-bp_header = find_bp_header( io_changed_data ).
+
     " a) BP_HEADER
     lr_data = read_entity( io_model        = io_model
                            io_changed_data = io_changed_data
-                           iv_entity       = gc_entity_header ).
+                           iv_entity       = gc_entity_header
+                           iv_bp           = rs_bp-bp_header ).
     IF lr_data IS BOUND.
       ASSIGN lr_data->* TO <lt_data>.
       LOOP AT <lt_data> ASSIGNING <ls_row>.
-        rs_bp-bp_header = get_value( is_row = <ls_row> iv_name = 'BP_HEADER' ).
+        IF rs_bp-bp_header IS INITIAL.
+          rs_bp-bp_header = get_value( is_row = <ls_row> iv_name = 'BP_HEADER' ).
+        ENDIF.
         rs_bp-bu_type   = get_value( is_row = <ls_row> iv_name = 'BU_TYPE' ).
         EXIT.
       ENDLOOP.
@@ -479,23 +525,405 @@ Click on method `READ_BP_DATA` and add this code:
       ENDLOOP.
     ENDIF.
 
-    " d) BP_TAXNUM: first row that carries a tax number, else first row
-    CLEAR lr_data.
+  ENDMETHOD.
+```
+
+---
+
+### Method 8: BUILD_REQUEST
+
+**Purpose:** Maps the internal Business Partner state and `BUT000` candidate list into the outbound request structure `ty_btp_request`.
+
+Click on method `BUILD_REQUEST` and add this code:
+
+```abap
+  METHOD build_request.
+
+    rs_request-cr_type         = iv_cr_type.
+    rs_request-bp_id           = is_bp-bp_header.
+    rs_request-bp_type         = is_bp-bu_type.
+    " NAME1 of AD_NAME_O is the fallback when BP_CENTRL-NAME_ORG1 is initial
+    rs_request-name_org1       = COND #( WHEN is_bp-name_org1 IS NOT INITIAL
+                                         THEN is_bp-name_org1
+                                         ELSE is_bp-name1 ).
+    rs_request-name_org2       = is_bp-name_org2.
+    rs_request-search_term1    = is_bp-bu_sort1.
+    rs_request-search_term2    = is_bp-bu_sort2.
+    rs_request-street          = is_bp-street.
+    rs_request-house_num       = is_bp-house_nr1.
+    rs_request-street_suppl1   = is_bp-strsuppl1.
+    rs_request-street_suppl2   = is_bp-strsuppl2.
+    rs_request-postal_code     = is_bp-post_cod1.
+    rs_request-city            = is_bp-city1.
+    rs_request-country         = is_bp-ref_posta.
+    rs_request-region          = is_bp-rfe_post.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 9: CALL_BTP_SERVICE
+
+**Purpose:** Sends the serialized JSON request via HTTP `POST` to the configured `SM59` destination or `n8n` webhook URL.
+
+Click on method `CALL_BTP_SERVICE` and add this code:
+
+```abap
+  METHOD call_btp_service.
+
+    DATA lo_client TYPE REF TO if_http_client.
+    DATA lv_status TYPE i.
+    DATA lv_url    TYPE string.
+
+    " 1) RFC/HTTP destination
+    cl_http_client=>create_by_destination(
+      EXPORTING
+        destination = gc_destination
+      IMPORTING
+        client      = lo_client
+      EXCEPTIONS
+        OTHERS      = 4 ).
+
+    " 2) fallback: direct URL
+    IF sy-subrc <> 0 OR lo_client IS NOT BOUND.
+      CLEAR lo_client.
+      lv_url = gc_url.
+      cl_http_client=>create_by_url(
+        EXPORTING
+          url    = lv_url
+          ssl_id = 'ANONYM'
+        IMPORTING
+          client = lo_client
+        EXCEPTIONS
+          OTHERS = 4 ).
+      IF sy-subrc <> 0 OR lo_client IS NOT BOUND.
+        RETURN.
+      ENDIF.
+    ENDIF.
+
+    lo_client->request->set_method( 'POST' ).
+    lo_client->request->set_header_field( name = 'Content-Type' value = 'application/json' ).
+    lo_client->request->set_header_field( name = 'ngrok-skip-browser-warning' value = 'true' ).
+    lo_client->request->set_cdata( iv_request ).
+
+    lo_client->send( EXPORTING timeout = 30
+                     EXCEPTIONS OTHERS = 4 ).
+    IF sy-subrc <> 0.
+      lo_client->close( EXCEPTIONS OTHERS = 1 ).
+      RETURN.
+    ENDIF.
+
+    lo_client->receive( EXCEPTIONS OTHERS = 4 ).
+    IF sy-subrc <> 0.
+      lo_client->close( EXCEPTIONS OTHERS = 1 ).
+      RETURN.
+    ENDIF.
+
+    lo_client->response->get_status( IMPORTING code = lv_status ).
+    IF lv_status = 200.
+      rv_response = lo_client->response->get_cdata( ).
+    ENDIF.
+
+    lo_client->close( EXCEPTIONS OTHERS = 1 ).
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 10: ADD_CHANGE
+
+**Purpose:** Compares the current field value on screen with the derived value from the AI service and adds changed fields to the write list.
+
+Click on method `ADD_CHANGE` and add this code:
+
+```abap
+  METHOD add_change.
+
+    IF iv_new IS INITIAL OR iv_new = iv_cur.
+      RETURN.
+    ENDIF.
+    APPEND VALUE #( fieldname = iv_field value = iv_new ) TO ct_change.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 11: WRITE_ENTITY
+
+**Purpose:** Dynamically creates the target MDG entity table reference and writes changed attributes into the MDG buffer via `io_write_data->write_data`.
+
+Click on method `WRITE_ENTITY` and add this code:
+
+```abap
+  METHOD write_entity.
+
+    DATA lt_attr TYPE usmd_ts_fieldname.
+    DATA lr_row  TYPE REF TO data.
+    FIELD-SYMBOLS <lt_write> TYPE ANY TABLE.
+    FIELD-SYMBOLS <ls_row>   TYPE any.
+    FIELD-SYMBOLS <lv_val>   TYPE any.
+
+    TRY.
+        DATA(lr_tab) = io_write_data->create_data_reference(
+                         i_entity = iv_entity
+                         i_struct = if_usmd_model_ext=>gc_struct_key_attr ).
+        IF lr_tab IS NOT BOUND.
+          RETURN.
+        ENDIF.
+        ASSIGN lr_tab->* TO <lt_write>.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+
+        CREATE DATA lr_row LIKE LINE OF <lt_write>.
+        ASSIGN lr_row->* TO <ls_row>.
+
+        LOOP AT it_key INTO DATA(ls_key).
+          ASSIGN COMPONENT ls_key-fieldname OF STRUCTURE <ls_row> TO <lv_val>.
+          IF sy-subrc = 0.
+            <lv_val> = ls_key-value.
+          ENDIF.
+        ENDLOOP.
+
+        LOOP AT it_change INTO DATA(ls_chg).
+          ASSIGN COMPONENT ls_chg-fieldname OF STRUCTURE <ls_row> TO <lv_val>.
+          IF sy-subrc = 0.
+            <lv_val> = ls_chg-value.
+            INSERT ls_chg-fieldname INTO TABLE lt_attr.
+          ENDIF.
+        ENDLOOP.
+
+        " key-only entities (ADDRNO, BP_ADDR) have no attribute to list
+        IF lt_attr IS INITIAL AND iv_key_only = abap_false.
+          RETURN.
+        ENDIF.
+
+        INSERT <ls_row> INTO TABLE <lt_write>.
+
+        io_write_data->write_data(
+          EXPORTING
+            i_entity     = iv_entity
+            it_attribute = lt_attr
+            it_data      = <lt_write> ).
+        rv_ok = abap_true.
+
+      CATCH cx_usmd_write_error INTO DATA(lx_error).
+        APPEND LINES OF lx_error->dt_message TO ct_message.
+    ENDTRY.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 12: WRITE_DERIVED
+
+**Purpose:** Writes standardized Name and Search Terms to `BP_CENTRL` and split/enriched Address fields (`STREET`, `HOUSE_NR1`, `STRSUPPL1`, `POST_COD1`, `CITY1`, `REF_POSTA`, `RFE_POST`) to `AD_POSTAL`.
+
+Click on method `WRITE_DERIVED` and add this code:
+
+```abap
+  METHOD write_derived.
+
+    DATA lt_key TYPE ty_t_change.
+    DATA lt_chg TYPE ty_t_change.
+    DATA lv_name_written TYPE abap_bool.
+    DATA lv_addrno TYPE string.
+    DATA lv_ok TYPE abap_bool.
+    DATA lv_nation_key TYPE string.
+    DATA lv_nation_intl TYPE abap_bool.
+
+    " AD_NATION is a key field. The standard address is NOT keyed with a blank nation: the BP model
+    " keys it with the default value '#' (CL_MDG_BS_FND_BP_SERVICES=>GET_AD_NATION_DEFAULT). Anything
+    " else is an international address version (e.g. 'I').
+    DATA(lv_nation_default) = CONV string( cl_mdg_bs_fnd_bp_services=>get_ad_nation_default( ) ).
+    lv_nation_key = COND #( WHEN is_bp-ad_nation IS INITIAL THEN lv_nation_default ELSE is_bp-ad_nation ).
+    lv_nation_intl = xsdbool( lv_nation_key <> lv_nation_default ).
+
+    " an address row is already on screen: nothing to verify against, unless a write fails below
+    ev_addr_state = COND #( WHEN is_bp-has_postal = abap_true THEN gc_addr_ok ).
+
+    IF is_bp-bp_header IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    " BP_CENTRL: standardized name and search terms
+    add_change( EXPORTING iv_field  = 'NAME_ORG1'
+                          iv_new    = is_resp-derived_name_org1
+                          iv_cur    = is_bp-name_org1
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'BU_SORT1'
+                          iv_new    = is_resp-derived_bu_sort1
+                          iv_cur    = is_bp-bu_sort1
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'BU_SORT2'
+                          iv_new    = is_resp-derived_bu_sort2
+                          iv_cur    = is_bp-bu_sort2
+                CHANGING  ct_change = lt_chg ).
+
+    " NAME_ORG1 is part of this write -> keep AD_NAME_O-NAME1 in sync below
+    READ TABLE lt_chg TRANSPORTING NO FIELDS WITH KEY fieldname = 'NAME_ORG1'.
+    IF sy-subrc = 0.
+      lv_name_written = abap_true.
+    ENDIF.
+
+    IF lt_chg IS NOT INITIAL.
+      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header ) ).
+      write_entity( EXPORTING io_write_data = io_write_data
+                              iv_entity     = gc_entity_centrl
+                              it_key        = lt_key
+                              it_change     = lt_chg
+                    CHANGING  ct_message    = ct_message ).
+    ENDIF.
+
+    " AD_POSTAL: collect what the service derived
+    CLEAR lt_chg.
+    add_change( EXPORTING iv_field  = 'STREET'
+                          iv_new    = is_resp-derived_street
+                          iv_cur    = is_bp-street
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'HOUSE_NR1'
+                          iv_new    = is_resp-derived_house_num
+                          iv_cur    = is_bp-house_nr1
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'STRSUPPL1'
+                          iv_new    = is_resp-derived_str_suppl1
+                          iv_cur    = is_bp-strsuppl1
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'POST_COD1'
+                          iv_new    = is_resp-derived_postal_code
+                          iv_cur    = is_bp-post_cod1
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'CITY1'
+                          iv_new    = is_resp-derived_city
+                          iv_cur    = is_bp-city1
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'REF_POSTA'
+                          iv_new    = is_resp-derived_country
+                          iv_cur    = is_bp-ref_posta
+                CHANGING  ct_change = lt_chg ).
+    add_change( EXPORTING iv_field  = 'RFE_POST'
+                          iv_new    = is_resp-derived_region
+                          iv_cur    = is_bp-rfe_post
+                CHANGING  ct_change = lt_chg ).
+
+    lv_addrno = is_bp-addrno.
+
+    IF lv_addrno IS INITIAL.
+      " No ADDRNO is in process in this change request (Address UIBB completely blank).
+      " A derivation may only write rows whose entity keys are already in process in the CR
+      " (CL_USMD_DATA_CHECK=>CHECK_ALLOWED_CHANGES, messages USMD1A 060/061) and the model API offers
+      " no way to add a key, so creating the address here would only raise
+      " "Addr. No. currently not in process". Do not try; tell the user what to do instead.
+      IF lt_chg IS NOT INITIAL.
+        ev_addr_state = gc_addr_missing.
+      ENDIF.
+      RETURN.
+    ELSEIF is_bp-has_postal = abap_false AND is_bp-has_hook = abap_false AND lt_chg IS NOT INITIAL.
+      " ADDRNO is known (entity ADDRNO) but not yet linked to the BP: add the hook row
+      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
+                        ( fieldname = 'ADDRNO'    value = lv_addrno ) ).
+      lv_ok = write_entity( EXPORTING io_write_data = io_write_data
+                                      iv_entity     = gc_entity_addr
+                                      it_key        = lt_key
+                                      it_change     = VALUE ty_t_change( )
+                                      iv_key_only   = abap_true
+                            CHANGING  ct_message    = ct_message ).
+      IF lv_ok = abap_false.
+        ev_addr_state = gc_addr_failed.
+        RETURN.
+      ENDIF.
+    ENDIF.
+
+    IF lt_chg IS NOT INITIAL.
+      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
+                        ( fieldname = 'ADDRNO'    value = lv_addrno )
+                        ( fieldname = 'AD_NATION' value = lv_nation_key ) ).
+      lv_ok = write_entity( EXPORTING io_write_data = io_write_data
+                                      iv_entity     = gc_entity_postal
+                                      it_key        = lt_key
+                                      it_change     = lt_chg
+                            CHANGING  ct_message    = ct_message ).
+      ev_addr_state = COND #( WHEN lv_ok = abap_true THEN gc_addr_ok ELSE gc_addr_failed ).
+    ENDIF.
+
+    " AD_NAME_O: NAME1 follows the derived organisation name (same ADDRNO / AD_NATION).
+    " AD_NAME_O holds ONLY the organisation names of international address versions: the standard BP
+    " handler always maps its rows as versions (CL_MDG_BS_BP_HANDLER->MAP_BP_ADDRVERS_NAME_O_2API)
+    " and CL_MDG_BS_FND_BP_CHECK->CHECK_ADDRESS_VERSION then looks the AD_NATION value up as an
+    " address version. A row keyed with the standard nation '#' raised MDGBP019 "Version indicator #
+    " is not defined". The standard address name follows BP_CENTRL-NAME_ORG1 (written above).
+    IF lv_name_written = abap_true AND lv_nation_intl = abap_true.
+      DATA(lv_name) = COND string( WHEN is_resp-derived_name_org1 IS NOT INITIAL
+                                   THEN is_resp-derived_name_org1
+                                   ELSE is_bp-name_org1 ).
+      CLEAR lt_chg.
+      add_change( EXPORTING iv_field  = 'NAME1'
+                            iv_new    = lv_name
+                            iv_cur    = is_bp-name1
+                  CHANGING  ct_change = lt_chg ).
+      IF lt_chg IS NOT INITIAL.
+        lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
+                          ( fieldname = 'ADDRNO'    value = lv_addrno )
+                          ( fieldname = 'AD_NATION' value = lv_nation_key ) ).
+        write_entity( EXPORTING io_write_data = io_write_data
+                                iv_entity     = gc_entity_name_o
+                                it_key        = lt_key
+                                it_change     = lt_chg
+                      CHANGING  ct_message    = ct_message ).
+      ENDIF.
+    ENDIF.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 13: READ_ADDRESS_NUMBER
+
+**Purpose:** Reads the active `ADDRNO` key from `BP_ADDR` or `ADDRNO` when `AD_POSTAL` has no row in the current delta buffer.
+
+Click on method `READ_ADDRESS_NUMBER` and add this code:
+
+```abap
+  METHOD read_address_number.
+
+    DATA lr_data TYPE REF TO data.
+    FIELD-SYMBOLS <lt_data> TYPE ANY TABLE.
+    FIELD-SYMBOLS <ls_row>  TYPE any.
+
+    CLEAR: ev_addrno, ev_hooked.
+
+    " 1) hook entity BP_ADDR (BP_HEADER + ADDRNO): the address is already linked to this BP
     lr_data = read_entity( io_model        = io_model
                            io_changed_data = io_changed_data
-                           iv_entity       = gc_entity_taxnum
-                           iv_bp           = rs_bp-bp_header ).
+                           iv_entity       = gc_entity_addr
+                           iv_bp           = iv_bp ).
     IF lr_data IS BOUND.
       ASSIGN lr_data->* TO <lt_data>.
       LOOP AT <lt_data> ASSIGNING <ls_row>.
-        IF rs_bp-bp_header IS INITIAL.
-          rs_bp-bp_header = get_value( is_row = <ls_row> iv_name = 'BP_HEADER' ).
+        ev_addrno = get_value( is_row = <ls_row> iv_name = 'ADDRNO' ).
+        IF ev_addrno IS NOT INITIAL.
+          ev_hooked = abap_true.
+          RETURN.
         ENDIF.
-        rs_bp-tax_type = get_value( is_row = <ls_row> iv_name = 'BP_TX_TYP' ).
-        rs_bp-taxnum   = get_value( is_row = <ls_row> iv_name = 'TAXNUM' ).
-        rs_bp-taxnumxl = get_value( is_row = <ls_row> iv_name = 'TAXNUMXL' ).
-        IF rs_bp-taxnum IS NOT INITIAL.
-          EXIT.
+      ENDLOOP.
+    ENDIF.
+
+    " 2) entity ADDRNO of this roundtrip (key-only, no BP_HEADER: changed data only)
+    CLEAR lr_data.
+    lr_data = read_entity( io_model        = io_model
+                           io_changed_data = io_changed_data
+                           iv_entity       = gc_entity_addrno ).
+    IF lr_data IS BOUND.
+      ASSIGN lr_data->* TO <lt_data>.
+      LOOP AT <lt_data> ASSIGNING <ls_row>.
+        ev_addrno = get_value( is_row = <ls_row> iv_name = 'ADDRNO' ).
+        IF ev_addrno IS NOT INITIAL.
+          RETURN.
         ENDIF.
       ENDLOOP.
     ENDIF.
@@ -505,8 +933,65 @@ Click on method `READ_BP_DATA` and add this code:
 
 ---
 
-### Method 8: READ_EXISTING_BPS_FROM_BUT000
-**Purpose:** Queries active Organization Business Partners (`TYPE = '2'`) from table `BUT000` using both prefix matching (`MC_NAME1`, `BU_SORT1`) and the dynamic acronym-initials pattern from `BUILD_ACRONYM_PATTERN`.
+### Method 14: BUILD_ACRONYM_PATTERN
+
+**Purpose:** Converts a 2–5 character abbreviation (such as `ESB` or `DAA`) into an ABAP `CP` range pattern (`E* S* B*`, `D* A* A*`) so `BUT000` can match acronym requests against full multi-word legal names.
+
+Click on method `BUILD_ACRONYM_PATTERN` and add this code:
+
+```abap
+  METHOD build_acronym_pattern.
+
+    " IBM -> 'I* B* M*' (CP pattern for the match code of 'International Business Machines');
+    " only 2 to 5 letters qualify as an acronym
+    IF NOT matches( val = iv_word pcre = `\p{L}{2,5}` ).
+      RETURN.
+    ENDIF.
+
+    DO strlen( iv_word ) TIMES.
+      DATA(lv_ch) = substring( val = iv_word off = sy-index - 1 len = 1 ).
+      rv_pattern = COND #( WHEN rv_pattern IS INITIAL
+                           THEN |{ lv_ch }*|
+                           ELSE |{ rv_pattern } { lv_ch }*| ).
+    ENDDO.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 15: MERGE_CANDIDATES
+
+**Purpose:** Merges candidate rows from `BUT000` into the result list without duplicating `PARTNER` IDs, up to the maximum candidate limit.
+
+Click on method `MERGE_CANDIDATES` and add this code:
+
+```abap
+  METHOD merge_candidates.
+
+    " append rows that are not yet in the result, up to gc_max_candidates
+    LOOP AT it_rows INTO DATA(ls_row).
+      IF lines( ct_bps ) >= gc_max_candidates.
+        RETURN.
+      ENDIF.
+      READ TABLE ct_bps TRANSPORTING NO FIELDS WITH KEY bp_id = ls_row-partner.
+      IF sy-subrc = 0.
+        CONTINUE.
+      ENDIF.
+      APPEND VALUE #( bp_id = ls_row-partner
+                      name  = ls_row-name_org1
+                      sort1 = ls_row-bu_sort1
+                      sort2 = ls_row-bu_sort2 ) TO ct_bps.
+    ENDLOOP.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 16: READ_EXISTING_BPS_FROM_BUT000
+
+**Purpose:** Queries active organization records (`TYPE = '2'`) from table `BUT000` matching either the name prefix, search term prefix, or the dynamic acronym-initials pattern.
 
 Click on method `READ_EXISTING_BPS_FROM_BUT000` and add this code:
 
@@ -625,187 +1110,30 @@ Click on method `READ_EXISTING_BPS_FROM_BUT000` and add this code:
 
 ---
 
-### Method 9: BUILD_REQUEST
-**Purpose:** Maps the consolidated MDG screen values and `BUT000` duplicate candidates into the outbound request structure (`ty_btp_request`) for JSON serialization.
+### Method 17: GET_REQUEST_HASH
 
-Click on method `BUILD_REQUEST` and add this code:
+**Purpose:** Serializes the Business Partner state structure to JSON and calculates a SHA1 hash (`CL_ABAP_MESSAGE_DIGEST`) used as the cache key.
 
-```abap
-  METHOD build_request.
-
-    rs_request-cr_type         = iv_cr_type.
-    rs_request-bp_id           = is_bp-bp_header.
-    rs_request-bp_type         = is_bp-bu_type.
-    " NAME1 of AD_NAME_O is the fallback when BP_CENTRL-NAME_ORG1 is initial
-    rs_request-name_org1       = COND #( WHEN is_bp-name_org1 IS NOT INITIAL
-                                         THEN is_bp-name_org1
-                                         ELSE is_bp-name1 ).
-    rs_request-name_org2       = is_bp-name_org2.
-    rs_request-search_term1    = is_bp-bu_sort1.
-    rs_request-search_term2    = is_bp-bu_sort2.
-    rs_request-street          = is_bp-street.
-    rs_request-house_num       = is_bp-house_nr1.
-    rs_request-street_suppl1   = is_bp-strsuppl1.
-    rs_request-street_suppl2   = is_bp-strsuppl2.
-    rs_request-postal_code     = is_bp-post_cod1.
-    rs_request-city            = is_bp-city1.
-    rs_request-country         = is_bp-ref_posta.
-    rs_request-region          = is_bp-rfe_post.
-    rs_request-tax_type        = is_bp-tax_type.
-    rs_request-tax_number      = is_bp-taxnum.
-    rs_request-tax_number_long = is_bp-taxnumxl.
-
-  ENDMETHOD.
-```
-
----
-
-### Method 10: CALL_BTP_SERVICE
-**Purpose:** Sends the serialized JSON payload over HTTPS POST using `CL_HTTP_CLIENT` (checking `SM59` destination `BTP_MDG_BP_AI` first, with fallback to the configured webhook URL) and receives the JSON response.
-
-Click on method `CALL_BTP_SERVICE` and add this code:
+Click on method `GET_REQUEST_HASH` and add this code:
 
 ```abap
-  METHOD call_btp_service.
+  METHOD get_request_hash.
 
-    DATA lo_client TYPE REF TO if_http_client.
-    DATA lv_status TYPE i.
-    DATA lv_url    TYPE string.
-
-    " 1) RFC/HTTP destination
-    cl_http_client=>create_by_destination(
-      EXPORTING
-        destination = gc_destination
-      IMPORTING
-        client      = lo_client
-      EXCEPTIONS
-        OTHERS      = 4 ).
-
-    " 2) fallback: direct URL
-    IF sy-subrc <> 0 OR lo_client IS NOT BOUND.
-      CLEAR lo_client.
-      lv_url = gc_url.
-      cl_http_client=>create_by_url(
-        EXPORTING
-          url    = lv_url
-          ssl_id = 'ANONYM'
-        IMPORTING
-          client = lo_client
-        EXCEPTIONS
-          OTHERS = 4 ).
-      IF sy-subrc <> 0 OR lo_client IS NOT BOUND.
-        RETURN.
-      ENDIF.
-    ENDIF.
-
-    lo_client->request->set_method( 'POST' ).
-    lo_client->request->set_header_field( name = 'Content-Type' value = 'application/json' ).
-    lo_client->request->set_header_field( name = 'ngrok-skip-browser-warning' value = 'true' ).
-    lo_client->request->set_cdata( iv_request ).
-
-    lo_client->send( EXPORTING timeout = 30
-                     EXCEPTIONS OTHERS = 4 ).
-    IF sy-subrc <> 0.
-      lo_client->close( EXCEPTIONS OTHERS = 1 ).
-      RETURN.
-    ENDIF.
-
-    lo_client->receive( EXCEPTIONS OTHERS = 4 ).
-    IF sy-subrc <> 0.
-      lo_client->close( EXCEPTIONS OTHERS = 1 ).
-      RETURN.
-    ENDIF.
-
-    lo_client->response->get_status( IMPORTING code = lv_status ).
-    IF lv_status = 200.
-      rv_response = lo_client->response->get_cdata( ).
-    ENDIF.
-
-    lo_client->close( EXCEPTIONS OTHERS = 1 ).
-
-  ENDMETHOD.
-```
-
----
-
-### Method 11: ADD_CHANGE
-**Purpose:** Compares the current field value on screen with the derived value returned from the cloud service and appends changed fields to the write list.
-
-Click on method `ADD_CHANGE` and add this code:
-
-```abap
-  METHOD add_change.
-
-    IF iv_new IS INITIAL OR iv_new = iv_cur.
-      RETURN.
-    ENDIF.
-    APPEND VALUE #( fieldname = iv_field value = iv_new ) TO ct_change.
-
-  ENDMETHOD.
-```
-
----
-
-### Method 12: WRITE_ENTITY
-**Purpose:** Creates a typed data reference for the target MDG entity via `io_write_data->create_data_reference`, populates the entity keys and changed attributes, and writes the data into the MDG buffer via `io_write_data->write_data`.
-
-Click on method `WRITE_ENTITY` and add this code:
-
-```abap
-  METHOD write_entity.
-
-    DATA lt_attr TYPE usmd_ts_fieldname.
-    DATA lr_row  TYPE REF TO data.
-    FIELD-SYMBOLS <lt_write> TYPE ANY TABLE.
-    FIELD-SYMBOLS <ls_row>   TYPE any.
-    FIELD-SYMBOLS <lv_val>   TYPE any.
-
+    " hash of the request WITHOUT the BUT000 candidates (they do not describe the BP on screen)
+    DATA(ls_req) = is_request.
+    CLEAR ls_req-existing_bps.
+    DATA(lv_json) = /ui2/cl_json=>serialize( data        = ls_req
+                                             pretty_name = /ui2/cl_json=>pretty_mode-low_case ).
     TRY.
-        DATA(lr_tab) = io_write_data->create_data_reference(
-                         i_entity = iv_entity
-                         i_struct = if_usmd_model_ext=>gc_struct_key_attr ).
-        IF lr_tab IS NOT BOUND.
-          RETURN.
-        ENDIF.
-        ASSIGN lr_tab->* TO <lt_write>.
-        IF sy-subrc <> 0.
-          RETURN.
-        ENDIF.
-
-        CREATE DATA lr_row LIKE LINE OF <lt_write>.
-        ASSIGN lr_row->* TO <ls_row>.
-
-        LOOP AT it_key INTO DATA(ls_key).
-          ASSIGN COMPONENT ls_key-fieldname OF STRUCTURE <ls_row> TO <lv_val>.
-          IF sy-subrc = 0.
-            <lv_val> = ls_key-value.
-          ENDIF.
-        ENDLOOP.
-
-        LOOP AT it_change INTO DATA(ls_chg).
-          ASSIGN COMPONENT ls_chg-fieldname OF STRUCTURE <ls_row> TO <lv_val>.
-          IF sy-subrc = 0.
-            <lv_val> = ls_chg-value.
-            INSERT ls_chg-fieldname INTO TABLE lt_attr.
-          ENDIF.
-        ENDLOOP.
-
-        " key-only entities (ADDRNO, BP_ADDR) have no attribute to list
-        IF lt_attr IS INITIAL AND iv_key_only = abap_false.
-          RETURN.
-        ENDIF.
-
-        INSERT <ls_row> INTO TABLE <lt_write>.
-
-        io_write_data->write_data(
+        cl_abap_message_digest=>calculate_hash_for_char(
           EXPORTING
-            i_entity     = iv_entity
-            it_attribute = lt_attr
-            it_data      = <lt_write> ).
-        rv_ok = abap_true.
-
-      CATCH cx_usmd_write_error INTO DATA(lx_error).
-        APPEND LINES OF lx_error->dt_message TO ct_message.
+            if_algorithm  = 'SHA1'
+            if_data       = lv_json
+          IMPORTING
+            ef_hashstring = rv_hash ).
+      CATCH cx_abap_message_digest.
+        " no hash -> no caching, the service is simply called
+        CLEAR rv_hash.
     ENDTRY.
 
   ENDMETHOD.
@@ -813,183 +1141,9 @@ Click on method `WRITE_ENTITY` and add this code:
 
 ---
 
-### Method 13: WRITE_DERIVED
-**Purpose:** Orchestrates writing all enriched and standardized fields back to the SAP MDG UI across `BP_CENTRL` (`Name 1`, `Search Terms 1/2`), `AD_POSTAL` (`Street`, `House Number`, `Supplement`, `Postal Code`, `City`, `Country`, `Region`), `AD_NAME_O` (`Name 1`), and `BP_TAXNUM` (`Tax Category`, `VAT Number`).
+### Method 18: BUILD_POST_STATE
 
-Click on method `WRITE_DERIVED` and add this code:
-
-```abap
-  METHOD write_derived.
-
-    DATA lt_key TYPE ty_t_change.
-    DATA lt_chg TYPE ty_t_change.
-    DATA lv_name_written TYPE abap_bool.
-    DATA lv_addrno TYPE string.
-    DATA lv_ok TYPE abap_bool.
-    DATA lv_tax_type TYPE string.
-    DATA lv_tax_num  TYPE string.
-    DATA lv_tax_field TYPE usmd_fieldname.
-
-    CLEAR ev_tax_written.
-    " an address row is already on screen: nothing to verify against, unless a write fails below
-    ev_addr_state = COND #( WHEN is_bp-has_postal = abap_true THEN gc_addr_ok ).
-
-    IF is_bp-bp_header IS INITIAL.
-      RETURN.
-    ENDIF.
-
-    " BP_CENTRL: standardized name and search terms
-    add_change( EXPORTING iv_field  = 'NAME_ORG1'
-                          iv_new    = is_resp-derived_name_org1
-                          iv_cur    = is_bp-name_org1
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'BU_SORT1'
-                          iv_new    = is_resp-derived_bu_sort1
-                          iv_cur    = is_bp-bu_sort1
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'BU_SORT2'
-                          iv_new    = is_resp-derived_bu_sort2
-                          iv_cur    = is_bp-bu_sort2
-                CHANGING  ct_change = lt_chg ).
-
-    " NAME_ORG1 is part of this write -> keep AD_NAME_O-NAME1 in sync below
-    READ TABLE lt_chg TRANSPORTING NO FIELDS WITH KEY fieldname = 'NAME_ORG1'.
-    IF sy-subrc = 0.
-      lv_name_written = abap_true.
-    ENDIF.
-
-    IF lt_chg IS NOT INITIAL.
-      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header ) ).
-      write_entity( EXPORTING io_write_data = io_write_data
-                              iv_entity     = gc_entity_centrl
-                              it_key        = lt_key
-                              it_change     = lt_chg
-                    CHANGING  ct_message    = ct_message ).
-    ENDIF.
-
-    " BP_TAXNUM: tax category + VAT number. Written when the user has not maintained a tax number
-    " yet, or when the service returns a number that differs from the one on the screen.
-    " Independent of the address, so it is done before the ADDRNO check below.
-    get_derived_tax( EXPORTING is_resp = is_resp
-                     IMPORTING ev_type = lv_tax_type
-                               ev_num  = lv_tax_num ).
-    IF lv_tax_type IS NOT INITIAL AND lv_tax_num IS NOT INITIAL
-       AND lv_tax_num <> is_bp-taxnum
-       " the long tax number field already holds exactly this number
-       AND NOT ( is_bp-taxnum IS INITIAL AND is_bp-taxnumxl = lv_tax_num ).
-      " TAXNUM holds 20 characters, longer numbers go to TAXNUMXL
-      lv_tax_field = COND #( WHEN strlen( lv_tax_num ) <= gc_taxnum_length
-                             THEN 'TAXNUM' ELSE 'TAXNUMXL' ).
-      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
-                        ( fieldname = 'BP_TX_TYP' value = lv_tax_type ) ).
-      lt_chg = VALUE #( ( fieldname = lv_tax_field value = lv_tax_num ) ).
-      ev_tax_written = write_entity( EXPORTING io_write_data = io_write_data
-                                               iv_entity     = gc_entity_taxnum
-                                               it_key        = lt_key
-                                               it_change     = lt_chg
-                                     CHANGING  ct_message    = ct_message ).
-    ENDIF.
-
-    " AD_POSTAL: collect what the service derived
-    CLEAR lt_chg.
-    add_change( EXPORTING iv_field  = 'STREET'
-                          iv_new    = is_resp-derived_street
-                          iv_cur    = is_bp-street
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'HOUSE_NR1'
-                          iv_new    = is_resp-derived_house_num
-                          iv_cur    = is_bp-house_nr1
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'STRSUPPL1'
-                          iv_new    = is_resp-derived_str_suppl1
-                          iv_cur    = is_bp-strsuppl1
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'POST_COD1'
-                          iv_new    = is_resp-derived_postal_code
-                          iv_cur    = is_bp-post_cod1
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'CITY1'
-                          iv_new    = is_resp-derived_city
-                          iv_cur    = is_bp-city1
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'REF_POSTA'
-                          iv_new    = is_resp-derived_country
-                          iv_cur    = is_bp-ref_posta
-                CHANGING  ct_change = lt_chg ).
-    add_change( EXPORTING iv_field  = 'RFE_POST'
-                          iv_new    = is_resp-derived_region
-                          iv_cur    = is_bp-rfe_post
-                CHANGING  ct_change = lt_chg ).
-
-    lv_addrno = is_bp-addrno.
-
-    IF lv_addrno IS INITIAL.
-      " No ADDRNO is in process in this change request (Address UIBB completely blank).
-      " A derivation may only write rows whose entity keys are already in process in the CR
-      " (CL_USMD_DATA_CHECK=>CHECK_ALLOWED_CHANGES, messages USMD1A 060/061) and the model API offers
-      " no way to add a key, so creating the address here would only raise
-      " "Addr. No. currently not in process". Do not try; tell the user what to do instead.
-      IF lt_chg IS NOT INITIAL.
-        ev_addr_state = gc_addr_missing.
-      ENDIF.
-      RETURN.
-    ELSEIF is_bp-has_postal = abap_false AND is_bp-has_hook = abap_false AND lt_chg IS NOT INITIAL.
-      " ADDRNO is known (entity ADDRNO) but not yet linked to the BP: add the hook row
-      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
-                        ( fieldname = 'ADDRNO'    value = lv_addrno ) ).
-      lv_ok = write_entity( EXPORTING io_write_data = io_write_data
-                                      iv_entity     = gc_entity_addr
-                                      it_key        = lt_key
-                                      it_change     = VALUE ty_t_change( )
-                                      iv_key_only   = abap_true
-                            CHANGING  ct_message    = ct_message ).
-      IF lv_ok = abap_false.
-        ev_addr_state = gc_addr_failed.
-        RETURN.
-      ENDIF.
-    ENDIF.
-
-    IF lt_chg IS NOT INITIAL.
-      lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
-                        ( fieldname = 'ADDRNO'    value = lv_addrno )
-                        ( fieldname = 'AD_NATION' value = is_bp-ad_nation ) ).
-      lv_ok = write_entity( EXPORTING io_write_data = io_write_data
-                                      iv_entity     = gc_entity_postal
-                                      it_key        = lt_key
-                                      it_change     = lt_chg
-                            CHANGING  ct_message    = ct_message ).
-      ev_addr_state = COND #( WHEN lv_ok = abap_true THEN gc_addr_ok ELSE gc_addr_failed ).
-    ENDIF.
-
-    " AD_NAME_O: NAME1 follows the derived organisation name (same ADDRNO / AD_NATION)
-    IF lv_name_written = abap_true.
-      DATA(lv_name) = COND string( WHEN is_resp-derived_name_org1 IS NOT INITIAL
-                                   THEN is_resp-derived_name_org1
-                                   ELSE is_bp-name_org1 ).
-      CLEAR lt_chg.
-      add_change( EXPORTING iv_field  = 'NAME1'
-                            iv_new    = lv_name
-                            iv_cur    = is_bp-name1
-                  CHANGING  ct_change = lt_chg ).
-      IF lt_chg IS NOT INITIAL.
-        lt_key = VALUE #( ( fieldname = 'BP_HEADER' value = is_bp-bp_header )
-                          ( fieldname = 'ADDRNO'    value = lv_addrno )
-                          ( fieldname = 'AD_NATION' value = is_bp-ad_nation ) ).
-        write_entity( EXPORTING io_write_data = io_write_data
-                                iv_entity     = gc_entity_name_o
-                                it_key        = lt_key
-                                it_change     = lt_chg
-                      CHANGING  ct_message    = ct_message ).
-      ENDIF.
-    ENDIF.
-
-  ENDMETHOD.
-```
-
----
-
-### Method 14: BUILD_POST_STATE
-**Purpose:** Computes the post-derivation BP state after `WRITE_DERIVED` completes so its SHA-1 hash can be stored in ABAP Memory (`ZMDG_BP_AI_GUARD_CACHE`), preventing MDG's automatic second derivation pass from making a redundant HTTP call.
+**Purpose:** Computes the post-derivation state snapshot after writing fields so Pass 2 of MDG's derivation roundtrip recognizes the newly written values and skips duplicate HTTP calls.
 
 Click on method `BUILD_POST_STATE` and add this code:
 
@@ -1002,17 +1156,6 @@ Click on method `BUILD_POST_STATE` and add this code:
     keep_derived( EXPORTING iv_new = is_resp-derived_name_org1 CHANGING cv_cur = rs_bp-name1 ).
     keep_derived( EXPORTING iv_new = is_resp-derived_bu_sort1 CHANGING cv_cur = rs_bp-bu_sort1 ).
     keep_derived( EXPORTING iv_new = is_resp-derived_bu_sort2 CHANGING cv_cur = rs_bp-bu_sort2 ).
-    " BP_TAXNUM was written: Pass 2 reads this tax category and number back from the screen
-    IF iv_tax = abap_true.
-      get_derived_tax( EXPORTING is_resp = is_resp
-                       IMPORTING ev_type = rs_bp-tax_type
-                                 ev_num  = DATA(lv_tax_num) ).
-      IF strlen( lv_tax_num ) <= gc_taxnum_length.
-        rs_bp-taxnum = lv_tax_num.
-      ELSE.
-        rs_bp-taxnumxl = lv_tax_num.
-      ENDIF.
-    ENDIF.
     IF iv_address = abap_false.
       RETURN.
     ENDIF.
@@ -1029,22 +1172,128 @@ Click on method `BUILD_POST_STATE` and add this code:
 
 ---
 
-### Method 15: GET_TEMPLATE
-**Purpose:** Provides clean, human-readable message templates for VAT verification, address enrichment, mismatches, AI standardization, and duplicate alerts.
+### Method 19: KEEP_DERIVED
+
+**Purpose:** Returns the derived field value if it was populated by the AI service, or retains the existing screen value if no derivation occurred.
+
+Click on method `KEEP_DERIVED` and add this code:
+
+```abap
+  METHOD keep_derived.
+
+    IF iv_new IS NOT INITIAL.
+      cv_cur = iv_new.
+    ENDIF.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 20: CACHE_LOAD
+
+**Purpose:** Imports the roundtrip cache table from ABAP memory (`ZMDG_BP_AI_GUARD_CACHE`).
+
+Click on method `CACHE_LOAD` and add this code:
+
+```abap
+  METHOD cache_load.
+
+    " ABAP memory of the user session; entries older than mv_cache_ttl seconds are dropped
+    DATA lt_cache TYPE ty_t_cache.
+    DATA lv_age   TYPE i.
+
+    IMPORT cache = lt_cache FROM MEMORY ID gc_mem_id.
+    IF sy-subrc <> 0.
+      CLEAR lt_cache.
+    ENDIF.
+
+    LOOP AT lt_cache INTO DATA(ls_cache).
+      lv_age = ( sy-datum - ls_cache-datum ) * 86400 + ( sy-uzeit - ls_cache-uzeit ).
+      IF lv_age < 0 OR lv_age >= mv_cache_ttl.
+        CONTINUE.
+      ENDIF.
+      APPEND ls_cache TO rt_cache.
+    ENDLOOP.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 21: CACHE_LOOKUP
+
+**Purpose:** Checks whether the current state hash exists in the cache as either a pre-derivation request (`R`) or a post-derivation state (`S`).
+
+Click on method `CACHE_LOOKUP` and add this code:
+
+```abap
+  METHOD cache_lookup.
+
+    CLEAR: ev_kind, ev_response.
+    DATA(lt_cache) = cache_load( ).
+    READ TABLE lt_cache INTO DATA(ls_cache) WITH KEY hash = iv_hash.
+    IF sy-subrc = 0.
+      ev_kind     = ls_cache-kind.
+      ev_response = ls_cache-response.
+    ENDIF.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 22: CACHE_STORE
+
+**Purpose:** Stores the pre-derivation hash (`R`) and post-derivation hash (`S`) along with the JSON response into ABAP memory.
+
+Click on method `CACHE_STORE` and add this code:
+
+```abap
+  METHOD cache_store.
+
+    DATA(lt_cache) = cache_load( ).
+    DELETE lt_cache WHERE hash = iv_hash.
+    APPEND VALUE #( hash     = iv_hash
+                    kind     = iv_kind
+                    response = iv_response
+                    datum    = sy-datum
+                    uzeit    = sy-uzeit ) TO lt_cache.
+    EXPORT cache = lt_cache TO MEMORY ID gc_mem_id.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 23: CLEAR_CACHE
+
+**Purpose:** Frees the ABAP memory cache ID (`ZMDG_BP_AI_GUARD_CACHE`).
+
+Click on method `CLEAR_CACHE` and add this code:
+
+```abap
+  METHOD clear_cache.
+
+    FREE MEMORY ID gc_mem_id.
+
+  ENDMETHOD.
+```
+
+---
+
+### Method 24: GET_TEMPLATE
+
+**Purpose:** Returns the message text template corresponding to the internal message number (`004`–`009`).
 
 Click on method `GET_TEMPLATE` and add this code:
 
 ```abap
   METHOD get_template.
 
-    " Texts mirror message class ZMDG_BP_AI_VAL 001-007 (class could not be populated, see report)
+    " Texts of the former message class ZMDG_BP_AI_VAL (class could not be populated, see report).
+    " Numbers 001-003 are intentionally unused: 004-009 keep their numbers.
     CASE iv_msgno.
-      WHEN '001'.
-        rv_text = 'EU VAT &1 verified (&2): &3'.
-      WHEN '002'.
-        rv_text = 'EU VAT &1 is INVALID in official VIES registry (&2)'.
-      WHEN '003'.
-        rv_text = 'Tax Country (&1) does not match Address Country (&2)'.
       WHEN '004'.
         rv_text = 'Address verified & enriched: Postal &1, City &2, Region &3 (&4)'.
       WHEN '005'.
@@ -1064,8 +1313,9 @@ Click on method `GET_TEMPLATE` and add this code:
 
 ---
 
-### Method 16: ADD_MESSAGE
-**Purpose:** Replaces placeholders (`&1` to `&4`) in the message template, splits long text cleanly into 50-character SAP message variables (`MSGV1..MSGV4`), and appends the entry to `et_message_info`.
+### Method 25: ADD_MESSAGE
+
+**Purpose:** Replaces `&1`–`&4` placeholders in the message template, splits the formatted string across `MSGV1`–`MSGV4`, and appends the entry to `ct_message_info`.
 
 Click on method `ADD_MESSAGE` and add this code:
 
@@ -1125,38 +1375,14 @@ Click on method `ADD_MESSAGE` and add this code:
 
 ---
 
-### Method 17: ADD_MESSAGES
-**Purpose:** Evaluates the response statuses (`vat_status`, `addr_status`, `dup_status`, and standardized names/search terms) and triggers the appropriate Info (`I`) and Warning (`W`) messages on the MDG Change Request UI.
+### Method 26: ADD_MESSAGES
+
+**Purpose:** Evaluates the response (`addr_status`, `derived_name_org1`, `dup_status`) and outputs UI messages for name standardization, address enrichment, and duplicate detection.
 
 Click on method `ADD_MESSAGES` and add this code:
 
 ```abap
   METHOD add_messages.
-
-    " --- VAT ---
-    DATA(lv_vat) = COND string( WHEN is_resp-vat_number IS NOT INITIAL
-                                THEN is_resp-vat_number
-                                WHEN is_resp-derived_tax_num IS NOT INITIAL
-                                THEN is_resp-derived_tax_num
-                                ELSE is_bp-taxnum ).
-    CASE is_resp-vat_status.
-      WHEN 'VALID'.
-        add_message( EXPORTING iv_msgty = 'I' iv_msgno = '001'
-                               iv_v1 = lv_vat
-                               iv_v2 = is_resp-vat_country
-                               iv_v3 = is_resp-vat_official_name
-                     CHANGING  ct_message = ct_message ).
-      WHEN 'INVALID'.
-        add_message( EXPORTING iv_msgty = 'W' iv_msgno = '002'
-                               iv_v1 = lv_vat
-                               iv_v2 = is_resp-vat_country
-                     CHANGING  ct_message = ct_message ).
-      WHEN 'COUNTRY_MISMATCH'.
-        add_message( EXPORTING iv_msgty = 'W' iv_msgno = '003'
-                               iv_v1 = is_resp-vat_country
-                               iv_v2 = is_bp-ref_posta
-                     CHANGING  ct_message = ct_message ).
-    ENDCASE.
 
     " --- Address ---
     DATA(lv_post) = COND string( WHEN is_resp-derived_postal_code IS NOT INITIAL
@@ -1218,22 +1444,24 @@ Click on method `ADD_MESSAGES` and add this code:
                    CHANGING  ct_message = ct_message ).
     ENDIF.
 
-  ENDMETHOD..
+  ENDMETHOD.
 ```
 
 ---
 
-## 1.3 Activate & Configure BAdI in SE19
+## 1.3 Activate Class & Configure BAdI in SE19
 
-1. Save and activate class `ZCL_MDG_BP_BTP_AI_GUARDIAN` (`Ctrl+F3`).
-2. Open transaction **SE19** and create Enhancement Implementation **`ZENH_MDG_BP_BTP_AI_GUARDIAN`** for Enhancement Spot **`USMD_RULE_SERVICE`**.
-3. Create BAdI Implementation **`ZBI_MDG_BP_BTP_AI_GUARDIAN`** for BAdI Definition **`USMD_RULE_SERVICE_CROSS_ET`** and assign Implementing Class **`ZCL_MDG_BP_BTP_AI_GUARDIAN`**.
-4. Under **Filter Values**, add filter **`MODEL = 'BP'`**.
-5. Click **Activate** (`Ctrl+F3`) and verify the Enhancement Implementation status is **Active**.
+### Step 1: Activate Class
+1. Perform Syntax Check (**Ctrl+F2**)
+2. Activate the class (**Ctrl+F3**)
 
-![Methods List in SE19](images/phase1/badi-activate.png)
-
-
+### Step 2: Configure BAdI in SE19
+1. Open transaction **SE19**
+2. Create Enhancement Implementation **`ZENH_MDG_BP_BTP_AI_GUARDIAN`** for Enhancement Spot **`USMD_RULE_SERVICE`**
+3. Create BAdI Implementation **`ZBI_MDG_BP_BTP_AI_GUARDIAN`** for BAdI Definition **`USMD_RULE_SERVICE_CROSS_ET`**
+4. Assign Implementing Class **`ZCL_MDG_BP_BTP_AI_GUARDIAN`**
+5. Add Filter Value: **`MODEL = 'BP'`**
+6. Click **Activate** (**Ctrl+F3**)
 
 ---
 
@@ -1241,9 +1469,9 @@ Click on method `ADD_MESSAGES` and add this code:
 
 - [ ] Class `ZCL_MDG_BP_BTP_AI_GUARDIAN` created
 - [ ] Interface `IF_EX_USMD_RULE_SERVICE2` added
-- [ ] All 17 methods implemented
-- [ ] Class saved and activated without syntax errors
-- [ ] Enhancement Implementation `ZENH_MDG_BP_BTP_AI_GUARDIAN` created and activated in `SE19` with filter `MODEL = 'BP'`
+- [ ] All 26 methods implemented with code
+- [ ] Class syntax checked and activated without errors
+- [ ] BAdI Enhancement Implementation `ZENH_MDG_BP_BTP_AI_GUARDIAN` activated in `SE19` with filter `MODEL = 'BP'`
 
 ---
 
@@ -1251,34 +1479,17 @@ Click on method `ADD_MESSAGES` and add this code:
 
 | Method | Visibility | Purpose |
 | --- | --- | --- |
-| `IF_EX_USMD_RULE_SERVICE2~DERIVE` | Public | Main entry point triggered on MDG **Check** |
-| `BUILD_ACRONYM_PATTERN` | Public | Builds SQL initials pattern (e.g., `ESB` $\rightarrow$ `E* S* B*`) |
-| `GET_CR_TYPE` | Private | Reads active Change Request type |
-| `IS_TARGET_CR_TYPE` | Private | Filters execution by target CR types |
-| `GET_VALUE` | Private | Extracts component value from dynamic structure |
-| `READ_ENTITY` | Private | Reads entity from delta buffer or model buffer |
-| `READ_BP_DATA` | Private | Consolidates `BP_HEADER`, `BP_CENTRL`, `AD_POSTAL`, `BP_TAXNUM` |
-| `READ_EXISTING_BPS_FROM_BUT000` | Private | Queries candidate BPs from `BUT000` |
-| `BUILD_REQUEST` | Private | Builds JSON request structure |
-| `CALL_BTP_SERVICE` | Private | Executes HTTP POST to `n8n` / `SAP BTP` |
-| `ADD_CHANGE` | Private | Collects modified attributes for write-back |
-| `WRITE_ENTITY` | Private | Writes changed attributes to `io_write_data` |
-| `WRITE_DERIVED` | Private | Writes derived Name, Search Terms, Address, and Tax Number |
-| `BUILD_POST_STATE` | Private | Computes post-derivation hash for memory cache |
-| `GET_TEMPLATE` | Private | Returns message text templates |
-| `ADD_MESSAGE` | Private | Splits text into `MSGV1..MSGV4` and appends to `et_message_info` |
-| `ADD_MESSAGES` | Private | Generates UI Info and Warning messages |
-
----
-
-## 💡 Key Points
-
-- **Cross-Entity Buffer Access:** `USMD_RULE_SERVICE_CROSS_ET` allows reading and writing across `BP_CENTRL`, `AD_POSTAL`, `AD_NAME_O`, and `BP_TAXNUM` in a single roundtrip.
-- **Acronym Initials Matching:** `BUILD_ACRONYM_PATTERN` turns short acronyms (`ESB`, `DAA`) into wildcard patterns (`E% S% B%`) so `SELECT ... FROM but000` finds full legal names automatically.
-- **Memory Cache Guard:** Storing both pre-derivation and post-derivation SHA-1 hashes in ABAP Memory (`ZMDG_BP_AI_GUARD_CACHE`) prevents duplicate webhook calls when MDG re-triggers `DERIVE` after writing fields.
+| `IF_EX_USMD_RULE_SERVICE2~DERIVE` | Public | Main entry point on **Check** |
+| `GET_CR_TYPE` & `IS_TARGET_CR_TYPE` | Private | Change Request Type filter |
+| `GET_VALUE`, `READ_ENTITY`, `FIND_BP_HEADER`, `READ_ADDRESS_NUMBER`, `READ_BP_DATA` | Private | Cross-entity delta & model buffer reading |
+| `BUILD_ACRONYM_PATTERN`, `MERGE_CANDIDATES`, `READ_EXISTING_BPS_FROM_BUT000` | Private | Prefix & dynamic acronym duplicate lookup in `BUT000` |
+| `BUILD_REQUEST` & `CALL_BTP_SERVICE` | Private | JSON serialization & HTTP POST call to `n8n` |
+| `ADD_CHANGE`, `WRITE_ENTITY`, `WRITE_DERIVED` | Private | Write derived Name, Search Terms, and Address to MDG UI |
+| `GET_REQUEST_HASH`, `BUILD_POST_STATE`, `KEEP_DERIVED`, `CACHE_LOAD`, `CACHE_LOOKUP`, `CACHE_STORE`, `CLEAR_CACHE` | Private | Roundtrip SHA1 state caching to prevent Pass-2 re-triggers |
+| `GET_TEMPLATE`, `ADD_MESSAGE`, `ADD_MESSAGES` | Private | Format and append UI validation & enrichment messages |
 
 ---
 
 ## 🔜 Next Step
 
-Proceed to [Phase 2: Cloud Workflow Setup in n8n (Copy-Paste Ready)](02-n8n-workflow-setup.md)
+Proceed to [Phase 2: Cloud Workflow Setup in n8n](02-n8n-workflow-setup.md)

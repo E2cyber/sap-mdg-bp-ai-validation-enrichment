@@ -53,7 +53,7 @@ Resolves abbreviations or informal names into the official registered company na
 
 ### 2. Address Enrichment and Formatting
 
-Retrieves registered address information from an external registry (this demo uses **GLEIF**, though enterprises can use **D&B** or any preferred provider) and puts messy or combined address strings into the exact, separate SAP MDG address fields.
+Splits messy or combined address strings into the exact, separate SAP MDG address fields (`Street`, `House Number`, `Street Supplement`, `Postal Code`, `City`), and optionally enriches missing address details from an external registry (this demo uses **GLEIF**, though enterprises can use **D&B** or any preferred provider).
 
 * **Example:**
   * **Input:** `Building 2, 1 Airside Business Park, Swords`
@@ -64,16 +64,14 @@ Retrieves registered address information from an external registry (this demo us
     * **City (`CITY1`):** `Swords`
     * **Postal Code (`POST_COD1`):** `K67 NY94`
 
-* **How it worked previously:**  
-  When an upstream system or external registry returned a single combined address line, it was either pasted entirely into the SAP `Street` field (leaving `House Number` and `Street Supplement` blank, which later breaks shipping labels and e-invoices) or a Data Steward had to manually cut and paste each part into separate boxes.
-* **Can this be done using pure ABAP in production?**  
-  **No—pure ABAP regular expressions (`REGEX`) cannot produce reliable results in production across different address formats.** In real-world addresses, numbers and building names appear in completely different positions depending on the country and writer:
-  * `"Building 2, 1 Airside Business Park, Swords"` *(Building number `2` is first, House number `1` is in the middle)*
-  * `"27 Fitzwilliam Street Lower"` *(House number `27` is at the beginning)*
-  * `"Dietmar-Hopp-Allee 16, Gebaeude 3"` *(House number `16` is after the street, followed by building `3`)*
-  A rigid ABAP rule cannot tell whether `"2"` in `"Building 2, 1 Airside Business Park"` is the house number or the building supplement.
+* **Important Business Note (Legal HQ vs. Billing / Branch Address):**  
+  In real SAP processes, a Business Partner Change Request may be created for a **regional branch, warehouse (Ship-To), or billing office** whose address intentionally differs from the company's **Legal Headquarters** in the external registry. Therefore:
+  * If the address fields are left blank, the system enriches them from the registry.
+  * If an address is already maintained on the Change Request, AI splits the combined string into SAP's structured fields (`Street`, `House Number`, `Supplement`), and if the postal code/city differs from the registry's Legal HQ, it only raises a **non-blocking Warning (`W`)** for the Data Steward to review rather than blocking the request.
+* **Can this field splitting be done using pure ABAP in production?**  
+  **No—pure ABAP regular expressions (`REGEX`) cannot produce reliable results across varied address formats.** Numbers and building names appear in different positions depending on the country and writer (e.g., `"Building 2, 1 Airside Business Park"` vs. `"27 Fitzwilliam Street Lower"`).
 * **Why AI is used here:**  
-  AI reads the combined address string like a human Data Steward and accurately separates `Building 2` into **Street Supplement**, `1` into **House Number**, and `Airside Business Park` into **Street**—while keeping the official Postal Code and City strictly from the external registry.
+  AI accurately separates `Building 2` into **Street Supplement**, `1` into **House Number**, and `Airside Business Park` into **Street**.
 
 ---
 
@@ -88,27 +86,26 @@ Identifies when a new Change Request using an abbreviation refers to the same co
     `AI Duplicate Alert: 96% match with existing BP 0001000826 (Dublin Airport Authority Public Limited)`
 
 * **How it worked previously:**  
-  Standard SAP MDG duplicate checks rely on character/spelling similarity. Because the letters `D-A-A` have almost zero character overlap with `D-u-b-l-i-n A-i-r-p-o-r-t A-u-t-h-o-r-i-t-y...`, standard duplicate search misses the match unless someone previously remembered to type `DAA` into the existing record's search term.
+  Standard SAP MDG duplicate checks rely on character/spelling similarity (`D-A-A` vs. `Dublin Airport Authority...`) and miss acronym matches unless `DAA` was manually maintained in the existing record's search term.
 * **Can this be done using pure ABAP in production?**  
-  **Partially—ABAP can find the candidates, but cannot confirm the semantic match alone.** In our ABAP class (`BUILD_ACRONYM_PATTERN`), ABAP dynamically converts `'DAA'` into the SQL pattern `'D* A* A*'` to query `BUT000`. However, in a production `BUT000` table with 500,000+ Business Partners, `'D* A* A*'` may return several completely unrelated companies that happen to share the initials `D-A-A` (for example, *Dublin Airport Authority PLC*, *Delta Air Associates*, and *Direct Auto Agency*). Pure ABAP cannot tell which of those candidates is the true business match.
+  **Partially.** ABAP dynamically converts `'DAA'` into the SQL pattern `'D* A* A*'` (`BUILD_ACRONYM_PATTERN`) to fetch candidate rows from `BUT000`. However, in a large production `BUT000` table, multiple unrelated companies may share the initials `D-A-A`.
 * **Why AI is used here:**  
-  ABAP narrows down the candidate list from `BUT000` using prefix and acronym-initials SQL patterns, and AI evaluates the full company and location context (`IE` / `Dublin`) to confirm whether the candidate represents the exact same organization before raising a duplicate alert.
+  ABAP narrows down the `BUT000` candidates, and AI evaluates the company and location context to confirm whether they represent the same organization.
 
 ---
 
-### 4. Tax Number and Country Validation (European Market — VIES)
+### 4. EU VAT Number Validation (European Market — VIES)
 
-For this project, we focused on the **European market** and included the official **European Commission VIES** service. It checks:
+In SAP MDG, Tax / VAT numbers are provided by the **Finance / Tax team** (or from the supplier's tax document) and should **never** be guessed or auto-generated. For this project, we focused on the **European market** and integrated the official **European Commission VIES** service to validate the entered VAT number when clicking **Check**:
 
-1. **Whether an EU VAT number is valid through VIES.**
-2. **Whether the VAT country and address country are consistent.**
-3. **Whether the company information on the Change Request is consistent with the registry response.**
+1. **Checks whether the entered EU VAT number is active and valid in VIES** (and displays the official company name registered to that VAT number so the Data Steward/Finance team can verify it).
+2. **Raises a soft warning (`W`) if the VAT country differs from the primary address country.**  
+   *(In SAP, a Business Partner headquartered in one country—such as `IE`—may legitimately hold a foreign billing/plant VAT registration in another EU country—such as `NL0` or `DE0`. Therefore, this check is a non-blocking warning to alert the Steward in case of a typo, not a hard error.)*
 
 * **How it worked previously:**  
-  Standard SAP checks the mathematical format/length of a tax number (`EU_TAX_NUMBER_CHECK`), but Data Stewards had to manually open the European Commission VIES website in a browser to check if the VAT number was actually active and registered to that specific company.
-* **Can this be done using pure ABAP in production? (And where is AI used?)**  
-  * **Checks 1 & 2 (VIES Validity Lookup & Country Consistency): YES—100% deterministic in ABAP / n8n (No AI needed).** Calling the VIES API to check `isValid = true/false` and comparing `VAT Country (IE) == Address Country (IE)` is pure deterministic code and produces 100% exact results without AI.
-  * **Check 3 (Company Information Consistency with Registry): Assisted by AI.** When VIES returns the official registered company name and address text, a simple ABAP `=` comparison often fails because of abbreviations, legal suffixes (`DAC` vs. `Designated Activity Company`), or formatting differences. AI compares the CR details against the VIES response to confirm they refer to the same company.
+  Standard SAP only checks the mathematical format/check-digit of the VAT number (`EU_TAX_NUMBER_CHECK`). To verify if the VAT number was actually active in the government registry, the Finance/Data Steward team had to manually open the EU VIES website in a browser.
+* **Is AI needed for this function, or can it be done in pure ABAP?**  
+  **No AI is needed for VAT validation.** Calling the official VIES REST API to check `isValid = true/false` and comparing the VAT country prefix is **100% deterministic logic** and can be executed directly via ABAP or `n8n` HTTP request without an LLM.
 
 ---
 

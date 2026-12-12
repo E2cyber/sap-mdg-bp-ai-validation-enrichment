@@ -26,7 +26,7 @@ The goal of this project is to provide a practical blueprint showing how **SAP M
 
 ## 🎯 The Four Main Functions
 
-When the Data Steward clicks **Check** on a Business Partner Change Request, the solution performs four main functions:
+When the Data Steward clicks **Check** on a Business Partner Change Request, the solution performs three main functions:
 
 ---
 

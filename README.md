@@ -1,20 +1,3 @@
-You are **100% right on both points, Naveen!**
-
-1. **Why my "Billing vs. Legal HQ" note was confusing (and didn't match what our code actually does):**
-   In our ABAP method `ADD_CHANGE`, whenever `lv_derv <> lv_curr`, **our code directly writes/overwrites the derived values (`Street`, `House Number`, `Street Supplement`, `Postal Code`, `City`) onto the Change Request screen!** And GLEIF stores the **Legal Entity's registered address** for that country. Adding a theoretical note about "billing vs. branch addresses" only confused the explanation. Let’s remove that note completely and state simply what the tool actually does!
-2. **Removing Function #4 (EU VAT / VIES Validation) Completely:**
-   Since VIES is just a deterministic lookup where AI is not needed, **removing VAT/VIES completely** makes your project much sharper and 100% focused on the **Three Main AI Functions**:
-   1. **Company Name Standardization** (`ESB` $\rightarrow$ `Electricity Supply Board`, plus `Search Term 1` / `Search Term 2`)
-   2. **Address Enrichment and Formatting** (retrieving the registered address from GLEIF and splitting messy combined strings like `"Building 2, 1 Airside Business Park, Swords"` into `Street`, `House Number`, `Street Supplement`, `City`, and `Postal Code`)
-   3. **Acronym-Based Duplicate Detection** (`DAA` $\rightarrow$ `Dublin Airport Authority Public Limited Company` in `BUT000`)
-
-Let’s clean this up step-by-step across **1) `README.md`**, **2) Your SAP ABAP Class (`ZCL_MDG_BP_BTP_AI_GUARDIAN`)**, and **3) Your `n8n` Workflow & `docs/` files**.
-
----
-
-### 📄 Step 1: Copy & Replace `README.md` (Focused 100% on the 3 Main AI Functions — No VIES/VAT!)
-
-```markdown
 # AI-Assisted SAP MDG Business Partner Enrichment & Standardization
 
 ![SAP MDG](https://img.shields.io/badge/SAP-MDG-0FAAFF?style=flat-square&logo=sap)

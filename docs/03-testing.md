@@ -82,11 +82,11 @@ To verify that our dynamic acronym duplicate check catches a duplicate even when
 
 Open the **Executions** tab in your **n8n** workflow to inspect the live payload received from SAP MDG, the official JSON responses from **EU VIES** and **GLEIF**, and the structured JSON returned to SAP:
 
-![n8n Execution Log](images/phase4/03-n8n-execution-log.png)
+![n8n Execution Log](images/phase3/03-n8n-execution-log.png)
 
 ---
 
-## ✅ Phase 4 Testing Checklist
+## ✅ Phase 3 Testing Checklist
 
 - [ ] Entered abbreviated Name 1 (`ESB`), Country (`IE`), and VAT (`IE0` / `IE8Y52604J`) in SAP MDG
 - [ ] Clicked **Check** and verified `Name 1` updated to `Electricity Supply Board`

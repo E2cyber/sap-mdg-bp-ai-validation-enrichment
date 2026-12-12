@@ -151,7 +151,7 @@ Build the SAP MDG backend connector:
 * Write derived fields back to the SAP MDG screen and display validation messages
 * Activate BAdI Enhancement Implementation `ZENH_MDG_BP_BTP_AI_GUARDIAN` in `SE19`
 
-### Phase 2: [n8n Workflow Setup (Copy-Paste Ready)](docs/02-n8n-workflow-setup.md)
+### Phase 2: [n8n Workflow Setup](docs/02-n8n-workflow-setup.md)
 
 Configure the enrichment and AI workflow in **n8n**:
 

@@ -1,129 +1,75 @@
 {
-  "name": "MDG BP AI Guardian",
+  "name": "SAP MDG BP AI Guardian (GLEIF + Azure OpenAI)",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "mdg-bp-ai-guardian",
-        "responseMode": "lastNode",
+        "path": "api/v1/validate-bp",
+        "responseMode": "responseNode",
         "options": {}
       },
-      "id": "Webhook",
+      "id": "11111111-1111-1111-1111-111111111111",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 1,
-      "position": [
-        220,
-        300
-      ]
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "mdg-bp-validate"
     },
     {
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Node 1: Input Validation + Normalize\n\nconst body = $json;\n\nfunction required(field) {\n  if (!body[field] || String(body[field]).trim().length === 0) {\n    throw new Error(`Missing required field: ${field}`);\n  }\n}\n\nrequired('bpName');\nrequired('country');\n\nreturn [\n  {\n    json: {\n      requestId: body.requestId || `REQ-${Date.now()}`,\n      bpName: String(body.bpName).trim(),\n      country: String(body.country).trim().toUpperCase(),\n      vatNumber: body.vatNumber ? String(body.vatNumber).replace(/\s+/g, '').toUpperCase() : '',\n      address: body.address || {},\n      mdg: body.mdg || {},\n      settings: body.settings || {\n        similarityThreshold: 0.86,\n        enableEnrichment: true\n      }\n    }\n  }\n];"
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst existingBpsFromSap = Array.isArray(body.existing_bps) ? body.existing_bps : [];\n\n// 1. Generic Dynamic Acronym Resolution using SAP BUT000 Candidates\nlet rawInputName = (body.name_org1 || '').trim();\nconst tokens = rawInputName.split(/\\s+/);\nconst firstWord = (tokens[0] || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();\n\nlet resolvedSearchName = rawInputName;\nif (firstWord.length >= 2 && firstWord.length <= 5) {\n  for (const bp of existingBpsFromSap) {\n    const words = (bp.name || '').trim().split(/\\s+/);\n    const initials = words.map(w => w.replace(/[^A-Za-z0-9]/g, '')[0] || '').join('').toUpperCase();\n    if (initials.startsWith(firstWord)) {\n      resolvedSearchName = bp.name;\n      break;\n    }\n  }\n}\n\n// 2. Dynamic Official G20 GLEIF Global Legal Entity Registry Lookup\nlet gleifData = { found: false };\nif (resolvedSearchName.length >= 2) {\n  try {\n    const countryFilter = body.country\n      ? `&filter[entity.legalAddress.country]=${encodeURIComponent(body.country.trim().toUpperCase())}`\n      : '';\n\n    let gleifUrl = `https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]=${encodeURIComponent(resolvedSearchName)}${countryFilter}&page[size]=3`;\n    let gleifResp = await this.helpers.httpRequest({ method: 'GET', url: gleifUrl, json: true, timeout: 7000 });\n\n    if (!gleifResp.data || gleifResp.data.length === 0) {\n      gleifUrl = `https://api.gleif.org/api/v1/lei-records?filter[fulltext]=${encodeURIComponent(resolvedSearchName)}${countryFilter}&page[size]=3`;\n      gleifResp = await this.helpers.httpRequest({ method: 'GET', url: gleifUrl, json: true, timeout: 7000 });\n    }\n\n    if (gleifResp.data && gleifResp.data.length > 0) {\n      const rec = gleifResp.data[0];\n      const entity = rec.attributes.entity;\n      const addr = entity.legalAddress || {};\n      gleifData = {\n        found: true,\n        lei: rec.id || '',\n        legal_name: entity.legalName ? entity.legalName.name : '',\n        street_line: (addr.addressLines && addr.addressLines[0]) ? addr.addressLines[0] : '',\n        street_suppl: (addr.addressLines && addr.addressLines[1]) ? addr.addressLines[1] : '',\n        city: addr.city || '',\n        postal_code: addr.postalCode || '',\n        country: addr.country || '',\n        iso_region: addr.region || ''\n      };\n    }\n  } catch (e) {\n    gleifData = { found: false, error: e.message };\n  }\n}\n\nreturn [{\n  json: {\n    mdg_input: body,\n    resolved_query_name: resolvedSearchName,\n    gleif_data: gleifData,\n    existing_bps: existingBpsFromSap\n  }\n}];"
       },
-      "id": "Node1",
-      "name": "1-Validate-Input",
+      "id": "22222222-2222-2222-2222-222222222222",
+      "name": "GLEIF Registry Lookup",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        440,
-        300
-      ]
+      "position": [440, 300]
     },
     {
       "parameters": {
-        "jsCode": "// Node 2: Call GLEIF + VIES (authoritative registries)\n\n// This node expects a helper JS file shipped in this repo for reference.\n// In n8n, you can paste the content of n8n/node2-gleif-vies-lookup.js into this node.\n\nreturn items;"
+        "promptType": "define",
+        "text": "=You are an SAP S/4HANA MDG Business Partner AI Assistant.\nAnalyze the incoming SAP MDG Business Partner data against the External Legal Entity Registry (GLEIF) and Existing BPs in S/4HANA BUT000.\nAll output values MUST be in clean, standard English.\n\n1. SAP MDG User Input:\n{{ JSON.stringify($json.mdg_input) }}\n\n2. External Registry (GLEIF) Result:\n{{ JSON.stringify($json.gleif_data) }}\n\n3. Existing Business Partners in S/4HANA BUT000:\n{{ JSON.stringify($json.existing_bps) }}\n\nPerform these 3 functions dynamically:\n\n- FUNCTION 1 (Company Name & Search Term Standardization):\n  * derived_name_org1: Official standardized English legal company name (max 40 chars, e.g. \"Electricity Supply Board\", \"Ryanair Designated Activity Company\", \"Dublin Airport Authority PLC\").\n  * derived_bu_sort1: Primary brand or acronym in UPPERCASE (max 20 chars, e.g. \"ESB\", \"RYANAIR\", \"DAA\").\n  * derived_bu_sort2: Official City in English UPPERCASE (max 20 chars, e.g. \"DUBLIN\", \"SWORDS\").\n\n- FUNCTION 2 (Address Enrichment & Field Splitting):\n  Use GLEIF registry data and/or the user's input to populate and cleanly split the address into separate SAP fields:\n  * derived_street: Street name ONLY without house number or building supplement (max 60 chars, e.g. \"Fitzwilliam Street Lower\" or \"Airside Business Park\").\n  * derived_house_num: House/building number ONLY (max 10 chars, e.g. \"27\" or \"1\").\n  * derived_str_suppl1: Building/unit/floor supplement if present (max 40 chars, e.g. \"Building 2\", else \"\").\n  * derived_postal_code: Postal code (e.g. \"D02 KT92\" or \"K67 NY94\").\n  * derived_city: City name (e.g. \"Dublin\" or \"Swords\").\n  * derived_country: 2-letter ISO Country Code (e.g. \"IE\").\n  * derived_region: 2-char SAP region code if applicable, else \"\".\n  * addr_status: Set to \"ENRICHED\" if fields were added/formatted, or \"VERIFIED\" if already complete.\n\n- FUNCTION 3 (Acronym & Semantic Duplicate Check):\n  Compare the company (including acronyms like \"ESB\" vs \"Electricity Supply Board\", \"DAA\" vs \"Dublin Airport Authority Public Limited\") against the Existing Business Partners in S/4HANA BUT000 list.\n  If a match >= 85% exists in existing_bps, set dup_status = \"DUPLICATE_FOUND\", dup_score (e.g. \"96\"), dup_bp_id (exact bp_id from existing_bps), and dup_bp_name (exact name from existing_bps). Otherwise set dup_status = \"NONE\".\n\nReturn ONLY raw valid JSON (no markdown backticks) matching this exact schema:\n{\n  \"addr_status\": \"VERIFIED|ENRICHED|NOT_CHECKED\",\n  \"derived_street\": \"\",\n  \"derived_house_num\": \"\",\n  \"derived_str_suppl1\": \"\",\n  \"derived_postal_code\": \"\",\n  \"derived_city\": \"\",\n  \"derived_country\": \"\",\n  \"derived_region\": \"\",\n  \"derived_name_org1\": \"\",\n  \"derived_bu_sort1\": \"\",\n  \"derived_bu_sort2\": \"\",\n  \"dup_status\": \"DUPLICATE_FOUND|NONE\",\n  \"dup_score\": \"\",\n  \"dup_bp_id\": \"\",\n  \"dup_bp_name\": \"\"\n}"
       },
-      "id": "Node2",
-      "name": "2-GLEIF-VIES-Lookup",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        660,
-        300
-      ]
+      "id": "33333333-3333-3333-3333-333333333333",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [680, 300]
     },
     {
       "parameters": {
-        "jsCode": "// Node 3: Azure OpenAI Prompt (semantic duplicate detection + enrichment)\n\n// This node expects a prompt template shipped in this repo.\n// Paste n8n/node3-azure-openai-prompt.txt into your LLM node or code node.\n\nreturn items;"
+        "jsCode": "const rawText = $input.first().json.text || $input.first().json.output || JSON.stringify($input.first().json);\nconst cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  parsed = { addr_status: 'NOT_CHECKED', dup_status: 'NONE' };\n}\n\nreturn [{ json: parsed }];"
       },
-      "id": "Node3",
-      "name": "3-Azure-OpenAI-Prompt",
+      "id": "44444444-4444-4444-4444-444444444444",
+      "name": "Format ABAP JSON",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        880,
-        300
-      ]
+      "position": [980, 300]
     },
     {
       "parameters": {
-        "jsCode": "// Node 4: Format Output for ABAP MDG Derivation\n\n// Paste the content of n8n/node4-vies-verify-format-abap.js here in n8n.\n\nreturn items;"
+        "respondWith": "firstIncomingItem",
+        "options": {}
       },
-      "id": "Node4",
-      "name": "4-Format-For-ABAP",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1100,
-        300
-      ]
+      "id": "55555555-5555-5555-5555-555555555555",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 300]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [
-        [
-          {
-            "node": "1-Validate-Input",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "GLEIF Registry Lookup", "type": "main", "index": 0 }]]
     },
-    "1-Validate-Input": {
-      "main": [
-        [
-          {
-            "node": "2-GLEIF-VIES-Lookup",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "GLEIF Registry Lookup": {
+      "main": [[{ "node": "Basic LLM Chain", "type": "main", "index": 0 }]]
     },
-    "2-GLEIF-VIES-Lookup": {
-      "main": [
-        [
-          {
-            "node": "3-Azure-OpenAI-Prompt",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "Basic LLM Chain": {
+      "main": [[{ "node": "Format ABAP JSON", "type": "main", "index": 0 }]]
     },
-    "3-Azure-OpenAI-Prompt": {
-      "main": [
-        [
-          {
-            "node": "4-Format-For-ABAP",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "Format ABAP JSON": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
     }
-  },
-  "active": false,
-  "versionId": "1",
-  "meta": {
-    "templateCredsSetupCompleted": true
-  },
-  "settings": {
-    "timezone": "Europe/Brussels"
-  },
-  "id": "MDG_BP_AI_GUARDIAN"
+  }
 }

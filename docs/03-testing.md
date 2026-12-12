@@ -35,7 +35,6 @@ To verify that our dynamic acronym duplicate check catches a duplicate even when
 2. Enter only the minimal abbreviated details below, leaving **Search Terms**, **Street**, **House Number**, **Postal Code**, and **City** completely blank:
 
 ![Create Business Partner - Before Check](images/phase4/01-bp-before-check.png)
-![Create Business Partner - Before Check](images/phase4/01-bp-before-check-1.png)
 
 **Sample Test Data Entered by User:**
 
@@ -57,7 +56,6 @@ To verify that our dynamic acronym duplicate check catches a duplicate even when
 2. Observe that the system calls the cloud orchestration workflow and automatically populates the missing fields and displays four governance messages at the top of the screen:
 
 ![Business Partner Enriched and Validated - After Check](images/phase4/02-bp-after-check.png)
-![Business Partner Enriched and Validated - After Check](images/phase4/02-bp-after-check-1.png)
 
 **Expected Field Derivations on Screen (Before vs. After Clicking Check):**
 

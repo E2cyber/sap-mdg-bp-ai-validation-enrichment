@@ -1,13 +1,3 @@
-That makes the `README.md` much cleaner, Naveen! Instead of having a separate *"What Can Be Done in Pure ABAP vs. Where AI Actually Helps"* table below, we integrate **How it worked previously**, **Can this be done in pure ABAP for production?**, and **Why AI is used here** directly inside each of the **Four Main Functions**—and update the introduction sentence to:
-> *"whereas SAP MDG requires the **Street Name**, **House Number**, and **Postal Code/City** to be split into separate, dedicated fields."*
-
-Here is your complete, updated **`README.md`** ready to copy and paste:
-
----
-
-### 📄 Copy & Replace Your `README.md` With This
-
-```markdown
 # AI-Assisted SAP MDG Business Partner Enrichment & Validation
 
 ![SAP MDG](https://img.shields.io/badge/SAP-MDG-0FAAFF?style=flat-square&logo=sap)

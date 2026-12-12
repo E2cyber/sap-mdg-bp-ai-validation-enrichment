@@ -1,4 +1,21 @@
-# AI-Assisted SAP MDG Business Partner Enrichment & Validation
+You are **100% right on both points, Naveen!**
+
+1. **Why my "Billing vs. Legal HQ" note was confusing (and didn't match what our code actually does):**
+   In our ABAP method `ADD_CHANGE`, whenever `lv_derv <> lv_curr`, **our code directly writes/overwrites the derived values (`Street`, `House Number`, `Street Supplement`, `Postal Code`, `City`) onto the Change Request screen!** And GLEIF stores the **Legal Entity's registered address** for that country. Adding a theoretical note about "billing vs. branch addresses" only confused the explanation. Let’s remove that note completely and state simply what the tool actually does!
+2. **Removing Function #4 (EU VAT / VIES Validation) Completely:**
+   Since VIES is just a deterministic lookup where AI is not needed, **removing VAT/VIES completely** makes your project much sharper and 100% focused on the **Three Main AI Functions**:
+   1. **Company Name Standardization** (`ESB` $\rightarrow$ `Electricity Supply Board`, plus `Search Term 1` / `Search Term 2`)
+   2. **Address Enrichment and Formatting** (retrieving the registered address from GLEIF and splitting messy combined strings like `"Building 2, 1 Airside Business Park, Swords"` into `Street`, `House Number`, `Street Supplement`, `City`, and `Postal Code`)
+   3. **Acronym-Based Duplicate Detection** (`DAA` $\rightarrow$ `Dublin Airport Authority Public Limited Company` in `BUT000`)
+
+Let’s clean this up step-by-step across **1) `README.md`**, **2) Your SAP ABAP Class (`ZCL_MDG_BP_BTP_AI_GUARDIAN`)**, and **3) Your `n8n` Workflow & `docs/` files**.
+
+---
+
+### 📄 Step 1: Copy & Replace `README.md` (Focused 100% on the 3 Main AI Functions — No VIES/VAT!)
+
+```markdown
+# AI-Assisted SAP MDG Business Partner Enrichment & Standardization
 
 ![SAP MDG](https://img.shields.io/badge/SAP-MDG-0FAAFF?style=flat-square&logo=sap)
 ![ABAP](https://img.shields.io/badge/ABAP-00599C?style=flat-square)
@@ -17,14 +34,14 @@ In most enterprise SAP landscapes, **Master Data Stewards** are responsible for 
 Even when data is maintained by a Data Steward or received from upstream systems and external registries, several practical data quality challenges still require manual cleanup inside SAP MDG:
 
 * **Abbreviated or unstandardized company names:** A request arrives with an abbreviation (such as `ESB` or `DAA`) instead of the full registered legal name, or lacks standardized SAP Search Terms.
-* **Messy, combined address strings:** Upstream systems, supplier forms, or external registry lookups often provide the address as a single combined line (for example, `"Building 2, 1 Airside Business Park, Swords"`), whereas SAP MDG requires the **Street Name**, **House Number**, and **Postal Code/City** to be split into separate, dedicated fields.
+* **Messy, combined address strings:** Upstream systems, supplier forms, or external registry lookups often provide the address as a single combined line (for example, `"Building 2, 1 Airside Business Park, Swords"`), whereas SAP MDG requires the **Street Name**, **House Number**, **Street Supplement**, and **Postal Code/City** to be split into separate, dedicated fields.
 * **Acronym-based duplicates in SAP (`BUT000`):** Standard SAP duplicate checks compare character spelling and often miss duplicates when an existing Business Partner is stored under its full legal name (`Dublin Airport Authority Public Limited Company`) and the new Change Request uses its acronym (`DAA`).
 
 The goal of this project is to provide a practical blueprint showing how **SAP MDG can be enhanced** by combining **external registry data** (enterprises may use commercial providers like **Dun & Bradstreet (D&B)**, **CDQ**, or open registries like **GLEIF** used in this sandbox demo) with **AI-assisted standardization and duplicate detection** when clicking **Check** on a Change Request.
 
 ---
 
-## 🎯 The Four Main Functions
+## 🎯 The Three Main Functions
 
 When the Data Steward clicks **Check** on a Business Partner Change Request, the solution performs three main functions:
 
@@ -37,40 +54,42 @@ Resolves abbreviations or informal names into the official registered company na
 * **Example:**
   * **Input:** `ESB`
   * **Output:**
-    * **Name 1:** `Electricity Supply Board`
-    * **Search Term 1:** `ESB`
-    * **Search Term 2:** `DUBLIN`
+    * **Name 1 (`NAME_ORG1`):** `Electricity Supply Board`
+    * **Search Term 1 (`BU_SORT1`):** `ESB`
+    * **Search Term 2 (`BU_SORT2`):** `DUBLIN`
 
 * **How it worked previously:**  
   Data Stewards had to manually look up what an abbreviation stood for, retype the full legal name into `Name 1`, and manually decide what keywords to put into `Search Term 1` and `Search Term 2`.
 * **Can this be done using pure ABAP in production?**  
-  **No, not reliably.** Pure ABAP can convert text to uppercase or replace fixed suffixes (like `LTD` $\rightarrow$ `Limited`), and it can check if an acronym matches initials in `BUT000` if the partner already exists in SAP. However, for a brand-new company or when a user types informal noise words (like `"ryanair airline dublin"`), ABAP cannot understand which word is the core brand name (`RYANAIR`) versus a generic industry or city word (`airline`, `dublin`).
+  **No, not reliably.** Pure ABAP can convert text to uppercase or replace fixed suffixes (like `LTD` $\rightarrow$ `Limited`), and it can check if an acronym matches initials in `BUT000` if the partner already exists in SAP. However, when a user types an abbreviation or informal noise words (like `"ryanair airline dublin"`), ABAP cannot understand which word is the core brand name (`RYANAIR`) versus a generic industry or city word (`airline`, `dublin`).
 * **Why AI is used here:**  
-  AI understands company context, expands abbreviations alongside registry data, and extracts clean, meaningful tokens for SAP `Search Term 1` (brand/acronym) and `Search Term 2` (city).
+  AI understands company context, resolves abbreviations alongside registry data, and extracts clean, meaningful tokens for SAP `Search Term 1` (brand/acronym) and `Search Term 2` (city).
 
 ---
 
 ### 2. Address Enrichment and Formatting
 
-Splits messy or combined address strings into the exact, separate SAP MDG address fields (`Street`, `House Number`, `Street Supplement`, `Postal Code`, `City`), and optionally enriches missing address details from an external registry (this demo uses **GLEIF**, though enterprises can use **D&B** or any preferred provider).
+Retrieves registered address information from an external registry (this demo uses **GLEIF**, though enterprises can use **D&B** or any preferred provider) and **puts messy or combined address strings into the exact, separate SAP MDG address fields** (`Street`, `House Number`, `Street Supplement`, `Postal Code`, `City`).
 
 * **Example:**
-  * **Input:** `Building 2, 1 Airside Business Park, Swords`
-  * **Output:**
+  * **Input:** `Building 2, 1 Airside Business Park, Swords` *(or leaving address blank and entering `Name 1 = ESB`, `Country = IE`)*
+  * **Output Written to SAP MDG Fields:**
     * **Street (`STREET`):** `Airside Business Park`
     * **House Number (`HOUSE_NR1`):** `1`
     * **Street Supplement (`STRSUPPL1`):** `Building 2`
     * **City (`CITY1`):** `Swords`
     * **Postal Code (`POST_COD1`):** `K67 NY94`
 
-* **Important Business Note (Legal HQ vs. Billing / Branch Address):**  
-  In real SAP processes, a Business Partner Change Request may be created for a **regional branch, warehouse (Ship-To), or billing office** whose address intentionally differs from the company's **Legal Headquarters** in the external registry. Therefore:
-  * If the address fields are left blank, the system enriches them from the registry.
-  * If an address is already maintained on the Change Request, AI splits the combined string into SAP's structured fields (`Street`, `House Number`, `Supplement`), and if the postal code/city differs from the registry's Legal HQ, it only raises a **non-blocking Warning (`W`)** for the Data Steward to review rather than blocking the request.
-* **Can this field splitting be done using pure ABAP in production?**  
-  **No—pure ABAP regular expressions (`REGEX`) cannot produce reliable results across varied address formats.** Numbers and building names appear in different positions depending on the country and writer (e.g., `"Building 2, 1 Airside Business Park"` vs. `"27 Fitzwilliam Street Lower"`).
+* **How it worked previously:**  
+  When an upstream system, requester, or external registry provided a single combined address line, it was either pasted entirely into the SAP `Street` field (leaving `House Number` and `Street Supplement` blank, which breaks shipping carrier labels and electronic invoices) or a Data Steward had to manually cut and paste each part into separate boxes.
+* **Can this be done using pure ABAP in production?**  
+  **No—pure ABAP regular expressions (`REGEX`) cannot produce reliable results in production across different address formats.** In real-world addresses, numbers and building names appear in completely different positions depending on the country and writer:
+  * `"Building 2, 1 Airside Business Park, Swords"` *(Building number `2` is first, House number `1` is in the middle)*
+  * `"27 Fitzwilliam Street Lower"` *(House number `27` is at the beginning)*
+  * `"Dietmar-Hopp-Allee 16, Gebaeude 3"` *(House number `16` is after the street, followed by building `3`)*
+  A rigid ABAP rule cannot tell whether `"2"` in `"Building 2, 1 Airside Business Park"` is the house number or the building supplement.
 * **Why AI is used here:**  
-  AI accurately separates `Building 2` into **Street Supplement**, `1` into **House Number**, and `Airside Business Park` into **Street**.
+  AI reads the combined address string (from the user input and/or the external registry) like a human Data Steward and accurately separates `Building 2` into **Street Supplement**, `1` into **House Number**, and `Airside Business Park` into **Street**, while populating the verified **Postal Code** and **City** into their dedicated SAP fields.
 
 ---
 
@@ -85,26 +104,11 @@ Identifies when a new Change Request using an abbreviation refers to the same co
     `AI Duplicate Alert: 96% match with existing BP 0001000826 (Dublin Airport Authority Public Limited)`
 
 * **How it worked previously:**  
-  Standard SAP MDG duplicate checks rely on character/spelling similarity (`D-A-A` vs. `Dublin Airport Authority...`) and miss acronym matches unless `DAA` was manually maintained in the existing record's search term.
+  Standard SAP MDG duplicate checks rely on character/spelling similarity. Because the letters `D-A-A` have almost zero character overlap with `D-u-b-l-i-n A-i-r-p-o-r-t A-u-t-h-o-r-i-t-y...`, standard duplicate search misses the match unless someone previously remembered to type `DAA` into the existing record's search term.
 * **Can this be done using pure ABAP in production?**  
-  **Partially.** ABAP dynamically converts `'DAA'` into the SQL pattern `'D* A* A*'` (`BUILD_ACRONYM_PATTERN`) to fetch candidate rows from `BUT000`. However, in a large production `BUT000` table, multiple unrelated companies may share the initials `D-A-A`.
+  **Partially—ABAP can find the candidates, but cannot confirm the semantic match alone.** In our ABAP class (`BUILD_ACRONYM_PATTERN`), ABAP dynamically converts `'DAA'` into the SQL pattern `'D* A* A*'` to query `BUT000`. However, in a production `BUT000` table with 500,000+ Business Partners, `'D* A* A*'` may return several completely unrelated companies that happen to share the initials `D-A-A` (for example, *Dublin Airport Authority PLC*, *Delta Air Associates*, and *Direct Auto Agency*). Pure ABAP cannot tell which of those candidates is the true business match.
 * **Why AI is used here:**  
-  ABAP narrows down the `BUT000` candidates, and AI evaluates the company and location context to confirm whether they represent the same organization.
-
----
-
-### 4. EU VAT Number Validation (European Market — VIES)
-
-In SAP MDG, Tax / VAT numbers are provided by the **Finance / Tax team** (or from the supplier's tax document) and should **never** be guessed or auto-generated. For this project, we focused on the **European market** and integrated the official **European Commission VIES** service to validate the entered VAT number when clicking **Check**:
-
-1. **Checks whether the entered EU VAT number is active and valid in VIES** (and displays the official company name registered to that VAT number so the Data Steward/Finance team can verify it).
-2. **Raises a soft warning (`W`) if the VAT country differs from the primary address country.**  
-   *(In SAP, a Business Partner headquartered in one country—such as `IE`—may legitimately hold a foreign billing/plant VAT registration in another EU country—such as `NL0` or `DE0`. Therefore, this check is a non-blocking warning to alert the Steward in case of a typo, not a hard error.)*
-
-* **How it worked previously:**  
-  Standard SAP only checks the mathematical format/check-digit of the VAT number (`EU_TAX_NUMBER_CHECK`). To verify if the VAT number was actually active in the government registry, the Finance/Data Steward team had to manually open the EU VIES website in a browser.
-* **Is AI needed for this function, or can it be done in pure ABAP?**  
-  **No AI is needed for VAT validation.** Calling the official VIES REST API to check `isValid = true/false` and comparing the VAT country prefix is **100% deterministic logic** and can be executed directly via ABAP or `n8n` HTTP request without an LLM.
+  ABAP narrows down the candidate list from `BUT000` using prefix and acronym-initials SQL patterns, and AI evaluates the full company and location context to confirm whether the candidate represents the exact same organization before raising a duplicate alert.
 
 ---
 
@@ -115,18 +119,17 @@ In SAP MDG, Tax / VAT numbers are provided by the **Finance / Tax team** (or fro
 │  SAP S/4HANA MDG (Business Partner Change Request UI)                   │
 │  • Data Steward clicks "Check" on a Business Partner CR                 │
 │  • BAdI: USMD_RULE_SERVICE_CROSS_ET (Class: ZCL_MDG_BP_BTP_AI_GUARDIAN) │
-│  • Reads BP_CENTRL, AD_POSTAL, BP_TAXNUM + queries BUT000 candidates    │
+│  • Reads BP_CENTRL & AD_POSTAL + queries BUT000 duplicate candidates    │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     │ HTTP POST (JSON via ngrok)
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  n8n Workflow Orchestration                                             │
 │  1. Webhook Node            -> Receives SAP MDG payload                 │
-│  2. Registry & VIES Node    -> Queries external registry (GLEIF)        │
-│                                and EU VIES VAT API (European market)    │
+│  2. GLEIF Registry Node     -> Resolves acronyms & queries GLEIF API    │
 │  3. Azure OpenAI LLM Chain  -> Standardizes name, splits combined       │
 │                                address into SAP fields, checks BUT000   │
-│  4. Format ABAP JSON Node   -> Applies validation rules & maps response │
+│  4. Format ABAP JSON Node   -> Maps structured JSON response            │
 │  5. Respond to Webhook      -> Returns enriched JSON to SAP MDG         │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     │
@@ -134,7 +137,7 @@ In SAP MDG, Tax / VAT numbers are provided by the **Finance / Tax team** (or fro
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  SAP S/4HANA MDG UI Update                                              │
 │  • Writes standardized Name, Search Terms, and split Address fields     │
-│  • Displays VAT verification, address enrichment, and duplicate alerts  │
+│  • Displays standardization, address enrichment, and duplicate alerts   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -147,7 +150,6 @@ In SAP MDG, Tax / VAT numbers are provided by the **Finance / Tax team** (or fro
 | **Active SAP Table Checked** | `BUT000` (Business Partner General Data for duplicate detection) |
 | **Workflow Engine** | **n8n** (Exposed to SAP via `ngrok`) |
 | **External Address Registry** | GLEIF API (`api.gleif.org` — used as free public registry for demo; replaceable with D&B / CDQ) |
-| **Tax Validation (EU Market)** | European Commission VIES API (`ec.europa.eu`) |
 | **AI Model** | Azure OpenAI (`GPT-4o` / `GPT-4o-mini`) |
 
 ---
@@ -161,17 +163,17 @@ Follow these phases in sequence to implement and test the solution:
 Build the SAP MDG backend connector:
 
 * Create implementing class `ZCL_MDG_BP_BTP_AI_GUARDIAN`
-* Implement method-by-method logic for reading cross-entity BP buffers (`BP_CENTRL`, `AD_POSTAL`, `BP_TAXNUM`)
+* Implement method-by-method logic for reading cross-entity BP buffers (`BP_HEADER`, `BP_CENTRL`, `AD_POSTAL`)
 * Query existing Business Partners from `BUT000` using dynamic acronym pattern matching (`BUILD_ACRONYM_PATTERN`)
 * Write derived fields back to the SAP MDG screen and display validation messages
 * Activate BAdI Enhancement Implementation `ZENH_MDG_BP_BTP_AI_GUARDIAN` in `SE19`
 
 ### Phase 2: [n8n Workflow Setup (Copy-Paste Ready)](docs/02-n8n-workflow-setup.md)
 
-Configure the validation and AI workflow in **n8n**:
+Configure the enrichment and AI workflow in **n8n**:
 
 * Import the complete workflow JSON with one click (or copy-paste node by node)
-* Connect the external registry lookup and EU VIES VAT API
+* Connect the external GLEIF registry lookup
 * Configure the Azure OpenAI prompt for name standardization, address field splitting, and duplicate detection
 * Expose the webhook endpoint to SAP using `ngrok`
 
@@ -181,7 +183,6 @@ Validate the complete flow in SAP MDG:
 
 * Standardize an abbreviated company name (`ESB` → `Electricity Supply Board`) and derive Search Terms (`ESB` / `DUBLIN`)
 * Enrich and split the registered address (`Fitzwilliam Street Lower`, `27`, `D02 KT92`, `Dublin`) into separate SAP MDG fields
-* Validate the EU VAT number through VIES
 * Verify acronym duplicate detection against `BUT000`
 
 ---

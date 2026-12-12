@@ -70,7 +70,7 @@ To verify that our acronym-based duplicate check catches a duplicate even when t
 
 * ℹ️ `Address verified & enriched: Postal D02 KT92, City Dublin, Region (ENRICHED)`
 * ℹ️ `AI Standardized Name: Electricity Supply Board | Search Terms: ESB / DUBLIN`
-* ⚠️ `AI Duplicate Alert: 96% match with existing BP 0001000825 (Electricity Supply Board)`
+* ⚠️ `AI Duplicate Alert: 100% match with existing BP 0001000825 (Electricity Supply Board)`
 
 ---
 

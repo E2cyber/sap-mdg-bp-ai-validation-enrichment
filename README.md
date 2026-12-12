@@ -103,7 +103,7 @@ In SAP MDG, Tax / VAT numbers are provided by the **Finance / Tax team** (or fro
    *(In SAP, a Business Partner headquartered in one country—such as `IE`—may legitimately hold a foreign billing/plant VAT registration in another EU country—such as `NL0` or `DE0`. Therefore, this check is a non-blocking warning to alert the Steward in case of a typo, not a hard error.)*
 
 * **How it worked previously:**  
-  Standard SAP only checks the mathematical format/check-digit of the VAT number (`EU_TAX_NUMBER_CHECK`). To verify if the VAT number was actually active in the government registry, the Finance/Data Steward team had to manually open the EU VIES website in a browser.
+  Standard SAP only checks the mathematical format/check-digit of the VAT number (`EU_TAX_NUMBER_CHECK`). To verify if the VAT number was actually active in the government registry, the Finance/Data Steward team had to manually open the EU VIES website in a browser or reach out to the relevant supplier/customer.
 * **Is AI needed for this function, or can it be done in pure ABAP?**  
   **No AI is needed for VAT validation.** Calling the official VIES REST API to check `isValid = true/false` and comparing the VAT country prefix is **100% deterministic logic** and can be executed directly via ABAP or `n8n` HTTP request without an LLM.
 

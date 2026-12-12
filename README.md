@@ -226,4 +226,3 @@ If this guide helped you explore how external registries and AI can enhance SAP 
 ---
 
 **Happy Implementing! 🚀**
-```

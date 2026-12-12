@@ -19,7 +19,6 @@ Even when data is maintained by a Data Steward or received from upstream systems
 * **Abbreviated or unstandardized company names:** A request arrives with an abbreviation (such as `ESB` or `DAA`) instead of the full registered legal name, or lacks standardized SAP Search Terms.
 * **Messy, combined address strings:** Upstream systems, supplier forms, or external registry lookups often provide the address as a single combined line (for example, `"Building 2, 1 Airside Business Park, Swords"`), whereas SAP MDG requires the **Street Name**, **House Number**, and **Postal Code/City** to be split into separate, dedicated fields.
 * **Acronym-based duplicates in SAP (`BUT000`):** Standard SAP duplicate checks compare character spelling and often miss duplicates when an existing Business Partner is stored under its full legal name (`Dublin Airport Authority Public Limited Company`) and the new Change Request uses its acronym (`DAA`).
-* **Cross-checking tax and registry consistency:** Verifying that the Tax/VAT number is active, matches the address country, and aligns with the company's registered details.
 
 The goal of this project is to provide a practical blueprint showing how **SAP MDG can be enhanced** by combining **external registry data** (enterprises may use commercial providers like **Dun & Bradstreet (D&B)**, **CDQ**, or open registries like **GLEIF** used in this sandbox demo) with **AI-assisted standardization and duplicate detection** when clicking **Check** on a Change Request.
 

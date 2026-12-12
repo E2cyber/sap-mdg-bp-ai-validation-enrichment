@@ -1,107 +1,65 @@
-// Node 2: GLEIF + VIES Registry Lookup
-// Paste into an n8n Code node.
+const body = $input.first().json.body || $input.first().json;
+const existingBpsFromSap = Array.isArray(body.existing_bps) ? body.existing_bps : [];
 
-// Expected input JSON shape:
-// {
-//   requestId, bpName, country, vatNumber, address, mdg, settings
-// }
+// 1. Generic Dynamic Acronym Resolution using SAP BUT000 Candidates
+let rawInputName = (body.name_org1 || '').trim();
+const tokens = rawInputName.split(/\s+/);
+const firstWord = (tokens[0] || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 
-const data = items[0].json;
-
-// Helper: safe fetch
-async function httpGetJson(url, headers = {}) {
-  const res = await this.helpers.request({
-    method: 'GET',
-    url,
-    headers,
-    json: true,
-    timeout: 6000,
-  });
-  return res;
-}
-
-// --- GLEIF Lookup ---
-// NOTE: You can enrich this with LEI as input if you have it.
-// For demo: search by name + country.
-const gleifUrl = `https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]=${encodeURIComponent(data.bpName)}&filter[entity.legalAddress.country]=${encodeURIComponent(data.country)}&page[size]=1`;
-
-let gleif = null;
-let gleifAddress = null;
-let gleifWarnings = [];
-
-try {
-  gleif = await httpGetJson.call(this, gleifUrl, { 'Accept': 'application/vnd.api+json' });
-  const rec = gleif?.data?.[0];
-  gleifAddress = rec?.attributes?.entity?.legalAddress || null;
-
-  // Compare postal code if present
-  const inputPostal = data.address?.postalCode ? String(data.address.postalCode).trim() : '';
-  const officialPostal = gleifAddress?.postalCode ? String(gleifAddress.postalCode).trim() : '';
-
-  if (inputPostal && officialPostal && inputPostal !== officialPostal) {
-    gleifWarnings.push({
-      type: 'MDG_WARNING',
-      code: '005',
-      message: `Postal code mismatch. Input=${inputPostal}, Official(GLEIF)=${officialPostal}`
-    });
-  }
-} catch (e) {
-  gleifWarnings.push({
-    type: 'MDG_WARNING',
-    code: '005',
-    message: `GLEIF lookup failed: ${e.message}`
-  });
-}
-
-// --- VIES VAT Lookup ---
-// Demo only: VIES SOAP/XML is usually used; many gateways provide JSON wrappers.
-// Here we do a format check and return placeholders.
-
-let vies = null;
-let viesWarnings = [];
-
-try {
-  if (data.vatNumber && data.vatNumber.length > 2) {
-    const cc = data.vatNumber.substring(0, 2);
-    const vat = data.vatNumber.substring(2);
-
-    // Simple normalization
-    vies = {
-      countryCode: cc,
-      vatNumber: vat,
-      valid: true,
-      name: data.bpName,
-      address: data.address?.street || ''
-    };
-  } else {
-    vies = { valid: false };
-    viesWarnings.push({
-      type: 'MDG_WARNING',
-      code: '005',
-      message: 'VAT number missing or too short for VIES verification.'
-    });
-  }
-} catch (e) {
-  viesWarnings.push({
-    type: 'MDG_WARNING',
-    code: '005',
-    message: `VIES verification failed: ${e.message}`
-  });
-}
-
-return [
-  {
-    json: {
-      ...data,
-      gleif: {
-        raw: gleif,
-        legalAddress: gleifAddress,
-        warnings: gleifWarnings
-      },
-      vies: {
-        raw: vies,
-        warnings: viesWarnings
-      }
+let resolvedSearchName = rawInputName;
+if (firstWord.length >= 2 && firstWord.length <= 5) {
+  for (const bp of existingBpsFromSap) {
+    const words = (bp.name || '').trim().split(/\s+/);
+    const initials = words.map(w => w.replace(/[^A-Za-z0-9]/g, '')[0] || '').join('').toUpperCase();
+    if (initials.startsWith(firstWord)) {
+      resolvedSearchName = bp.name;
+      break;
     }
   }
-];
+}
+
+// 2. Dynamic Official G20 GLEIF Global Legal Entity Registry Lookup
+let gleifData = { found: false };
+if (resolvedSearchName.length >= 2) {
+  try {
+    const countryFilter = body.country
+      ? `&filter[entity.legalAddress.country]=${encodeURIComponent(body.country.trim().toUpperCase())}`
+      : '';
+
+    let gleifUrl = `https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]=${encodeURIComponent(resolvedSearchName)}${countryFilter}&page[size]=3`;
+    let gleifResp = await this.helpers.httpRequest({ method: 'GET', url: gleifUrl, json: true, timeout: 7000 });
+
+    if (!gleifResp.data || gleifResp.data.length === 0) {
+      gleifUrl = `https://api.gleif.org/api/v1/lei-records?filter[fulltext]=${encodeURIComponent(resolvedSearchName)}${countryFilter}&page[size]=3`;
+      gleifResp = await this.helpers.httpRequest({ method: 'GET', url: gleifUrl, json: true, timeout: 7000 });
+    }
+
+    if (gleifResp.data && gleifResp.data.length > 0) {
+      const rec = gleifResp.data[0];
+      const entity = rec.attributes.entity;
+      const addr = entity.legalAddress || {};
+      gleifData = {
+        found: true,
+        lei: rec.id || '',
+        legal_name: entity.legalName ? entity.legalName.name : '',
+        street_line: (addr.addressLines && addr.addressLines[0]) ? addr.addressLines[0] : '',
+        street_suppl: (addr.addressLines && addr.addressLines[1]) ? addr.addressLines[1] : '',
+        city: addr.city || '',
+        postal_code: addr.postalCode || '',
+        country: addr.country || '',
+        iso_region: addr.region || ''
+      };
+    }
+  } catch (e) {
+    gleifData = { found: false, error: e.message };
+  }
+}
+
+return [{
+  json: {
+    mdg_input: body,
+    resolved_query_name: resolvedSearchName,
+    gleif_data: gleifData,
+    existing_bps: existingBpsFromSap
+  }
+}];
